@@ -15,7 +15,7 @@ from app.schemas.chat import ChatRequest
 from app.schemas.errors import ErrorResponse
 from app.services.providers.base import CompletionProvider
 from app.services.providers.factory import get_completion_provider, get_embedding_provider
-from app.services.query_planning import plan_queries
+from app.services.query_planning import plan_queries, retrieval_queries
 from app.services.rag import stream_chat_response
 from app.services.retrieval import merge_round_robin, retrieve_chunks
 
@@ -77,7 +77,10 @@ async def chat(
     # so provider failures surface as a proper 502 rather than a broken stream.
     try:
         embedding_provider = get_embedding_provider(settings)
-        query_embeddings = [await embedding_provider.embed_query(q) for q in search_queries]
+        query_embeddings = [
+            await embedding_provider.embed_query(query)
+            for query in retrieval_queries(payload.question, payload.history, search_queries)
+        ]
     except Exception as exc:
         raise ProviderError("Failed to embed the question") from exc
 
