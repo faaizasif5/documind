@@ -22,8 +22,8 @@ from app.services.providers.base import EmbeddingProvider, ToolCall, ToolSpec
 from app.services.retrieval import RetrievedChunk, retrieve_chunks
 
 SEARCH_RESULTS = 4
-SEARCH_EXCERPT_CHARS = 800
-PAGE_CHARS = 3000
+SEARCH_EXCERPT_CHARS = 500
+PAGE_CHARS = 2000
 MAX_QUERY_CHARS = 300
 
 LIST_DOCUMENTS = ToolSpec(

@@ -50,6 +50,11 @@ class Settings(BaseSettings):
     # Qwen3 models "think" before answering; "hidden" keeps that text out of the answer.
     # Set to empty for models that reject the parameter.
     groq_reasoning_format: str | None = "hidden"
+    # Agent mode. Groq's free tier allows ~8K tokens/minute per model, and the final cited
+    # answer (question + evidence) needs ~3-4K of that, so the tool loop gets the rest.
+    agent_max_rounds: int = 4
+    agent_token_budget: int = 4_000
+    agent_max_evidence_chunks: int = 6
 
     embedding_dim: int = 1536
     # Chunks per embed call. Smaller batches give finer progress and smaller resume gaps;
