@@ -4,26 +4,37 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.auth import CurrentUserDep
 from app.core.config import Settings, get_settings
 from app.core.exceptions import ProviderError
-from app.db.session import get_db_session
+from app.db.session import get_db_session, get_session_factory
 from app.models import Document
 from app.schemas.chat import ChatRequest
 from app.schemas.errors import ErrorResponse
-from app.services.providers.base import CompletionProvider
-from app.services.providers.factory import get_completion_provider, get_embedding_provider
+from app.services.agent import stream_agent_chat
+from app.services.agent_tools import AgentToolbox
+from app.services.providers.base import (
+    CompletionProvider,
+    EmbeddingProvider,
+    ToolCallingProvider,
+)
+from app.services.providers.factory import (
+    get_completion_provider,
+    get_embedding_provider,
+    get_tool_calling_provider,
+)
 from app.services.query_planning import plan_queries, retrieval_queries
 from app.services.rag import stream_chat_response
-from app.services.retrieval import merge_round_robin, retrieve_chunks
+from app.services.retrieval import RetrievedChunk, merge_round_robin, retrieve_chunks
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
 DbSession = Annotated[AsyncSession, Depends(get_db_session)]
+SessionFactory = Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)]
 AppSettings = Annotated[Settings, Depends(get_settings)]
 
 # Disable proxy/server buffering so tokens reach the client as they stream.
@@ -59,6 +70,7 @@ async def _require_owned_document(
 async def chat(
     payload: ChatRequest,
     session: DbSession,
+    session_factory: SessionFactory,
     settings: AppSettings,
     user: CurrentUserDep,
 ) -> StreamingResponse:
@@ -68,33 +80,34 @@ async def chat(
 
     try:
         completion_provider = get_completion_provider(settings)
+        embedding_provider = get_embedding_provider(settings)
     except Exception as exc:
-        raise ProviderError("Failed to initialize the completion provider") from exc
+        raise ProviderError("Failed to initialize the AI providers") from exc
 
-    search_queries = await _search_queries(completion_provider, payload)
+    tool_provider = _tool_provider(settings) if payload.mode != "simple" else None
+    if payload.mode == "agent" and tool_provider is not None:
+        # The agent plans its own searches, so the planning call would be wasted quota.
+        search_queries = [payload.question]
+    else:
+        search_queries = await _search_queries(completion_provider, payload)
+    searched = retrieval_queries(payload.question, payload.history, search_queries)
+
+    use_agent = tool_provider is not None and (payload.mode == "agent" or len(search_queries) > 1)
+    if tool_provider is not None and use_agent:
+        return _agent_response(
+            payload,
+            settings,
+            session_factory,
+            user.id,
+            completion_provider,
+            embedding_provider,
+            tool_provider,
+            searched,
+        )
 
     # DB + embedding work happens here (request scope) before streaming starts,
     # so provider failures surface as a proper 502 rather than a broken stream.
-    try:
-        embedding_provider = get_embedding_provider(settings)
-        query_embeddings = [
-            await embedding_provider.embed_query(query)
-            for query in retrieval_queries(payload.question, payload.history, search_queries)
-        ]
-    except Exception as exc:
-        raise ProviderError("Failed to embed the question") from exc
-
-    result_lists = [
-        await retrieve_chunks(
-            session,
-            embedding,
-            payload.top_k,
-            user_id=user.id,
-            document_id=payload.document_id,
-        )
-        for embedding in query_embeddings
-    ]
-    chunks = merge_round_robin(result_lists, payload.top_k)
+    chunks = await _search(session, embedding_provider, searched, payload, user.id)
 
     return StreamingResponse(
         stream_chat_response(
@@ -107,6 +120,66 @@ async def chat(
         media_type="text/event-stream",
         headers=_SSE_HEADERS,
     )
+
+
+def _agent_response(
+    payload: ChatRequest,
+    settings: Settings,
+    session_factory: async_sessionmaker[AsyncSession],
+    user_id: uuid.UUID,
+    completion_provider: CompletionProvider,
+    embedding_provider: EmbeddingProvider,
+    tool_provider: ToolCallingProvider,
+    fallback_queries: list[str],
+) -> StreamingResponse:
+    async def fallback_search() -> list[RetrievedChunk]:
+        async with session_factory() as session:
+            return await _search(session, embedding_provider, fallback_queries, payload, user_id)
+
+    toolbox = AgentToolbox(session_factory, embedding_provider, user_id, payload.document_id)
+    return StreamingResponse(
+        stream_agent_chat(
+            tool_provider=tool_provider,
+            completion_provider=completion_provider,
+            toolbox=toolbox,
+            question=payload.question,
+            history=payload.history,
+            fallback_search=fallback_search,
+            max_rounds=settings.agent_max_rounds,
+            token_budget=settings.agent_token_budget,
+            max_evidence=settings.agent_max_evidence_chunks,
+        ),
+        media_type="text/event-stream",
+        headers=_SSE_HEADERS,
+    )
+
+
+async def _search(
+    session: AsyncSession,
+    embedding_provider: EmbeddingProvider,
+    queries: list[str],
+    payload: ChatRequest,
+    user_id: uuid.UUID,
+) -> list[RetrievedChunk]:
+    try:
+        embeddings = [await embedding_provider.embed_query(query) for query in queries]
+    except Exception as exc:
+        raise ProviderError("Failed to embed the question") from exc
+    result_lists = [
+        await retrieve_chunks(
+            session, embedding, payload.top_k, user_id=user_id, document_id=payload.document_id
+        )
+        for embedding in embeddings
+    ]
+    return merge_round_robin(result_lists, payload.top_k)
+
+
+def _tool_provider(settings: Settings) -> ToolCallingProvider | None:
+    try:
+        return get_tool_calling_provider(settings)
+    except Exception:
+        logger.warning("Tool-calling provider unavailable; using the simple path", exc_info=True)
+        return None
 
 
 async def _search_queries(provider: CompletionProvider, payload: ChatRequest) -> list[str]:

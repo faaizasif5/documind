@@ -1,11 +1,24 @@
 "use client";
 
-import { AlertCircle, Check, Copy, RotateCcw, Sparkles } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  ChevronRight,
+  Copy,
+  FileText,
+  Info,
+  List,
+  Loader2,
+  RotateCcw,
+  Search,
+  Sparkles,
+} from "lucide-react";
 import { useState } from "react";
 
 import { MarkdownAnswer } from "@/components/markdown-answer";
 import { SourcesList, sourceAnchorId } from "@/components/sources-list";
 import { useChat, type ChatMessage } from "@/hooks/use-chat";
+import type { AgentStep } from "@/lib/types";
 
 function formatTime(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -47,6 +60,61 @@ function ThinkingDots() {
   );
 }
 
+const STEP_ICONS: Record<string, typeof Search> = {
+  search_documents: Search,
+  read_page: FileText,
+  list_documents: List,
+};
+
+function StepList({ steps, activeIndex }: { steps: AgentStep[]; activeIndex: number | null }) {
+  return (
+    <ol className="space-y-1.5">
+      {steps.map((step, index) => {
+        const Icon =
+          index === activeIndex ? Loader2 : (STEP_ICONS[step.tool] ?? Info);
+        return (
+          <li
+            key={index}
+            className="flex items-start gap-2 text-xs text-muted-foreground"
+          >
+            <Icon
+              className={`mt-0.5 size-3.5 shrink-0 ${index === activeIndex ? "animate-spin" : ""}`}
+            />
+            <span className="break-words">{step.description}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Live while research runs; folds into a summary line once the answer starts. */
+function AgentSteps({ message }: { message: ChatMessage }) {
+  if (message.steps.length === 0) {
+    return null;
+  }
+  const researching = message.streaming && !message.content;
+  if (researching) {
+    return (
+      <div className="mb-3 rounded-lg border bg-muted/30 px-3 py-2">
+        <StepList steps={message.steps} activeIndex={message.steps.length - 1} />
+      </div>
+    );
+  }
+  const count = message.steps.length;
+  return (
+    <details className="group/steps mb-3 text-xs text-muted-foreground">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-md px-1 py-0.5 hover:text-foreground">
+        <ChevronRight className="size-3.5 transition-transform group-open/steps:rotate-90" />
+        Researched in {count} {count === 1 ? "step" : "steps"}
+      </summary>
+      <div className="mt-2 border-l pl-3">
+        <StepList steps={message.steps} activeIndex={null} />
+      </div>
+    </details>
+  );
+}
+
 export function Message({ message }: { message: ChatMessage }) {
   const { regenerate, isStreaming } = useChat();
   const [highlighted, setHighlighted] = useState<number | null>(null);
@@ -84,6 +152,8 @@ export function Message({ message }: { message: ChatMessage }) {
         </span>
       </div>
 
+      <AgentSteps message={message} />
+
       <div
         aria-live="polite"
         aria-busy={message.streaming}
@@ -96,7 +166,7 @@ export function Message({ message }: { message: ChatMessage }) {
             onCitationClick={focusSource}
           />
         ) : (
-          message.streaming && <ThinkingDots />
+          message.streaming && message.steps.length === 0 && <ThinkingDots />
         )}
       </div>
 
