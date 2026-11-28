@@ -83,6 +83,20 @@ def finalize_plan(question: str, history: Sequence[TurnLike], queries: list[str]
     return queries
 
 
+def retrieval_queries(
+    question: str, history: Sequence[TurnLike], planned: Sequence[str]
+) -> list[str]:
+    """What to search, in merge order, for a plan of ``planned`` queries.
+
+    A split first message also searches the whole question and takes its results first:
+    measured offline, that restores first-hit ranking (MRR) while the sub-queries still give
+    each part a share. A follow-up's own words are unresolved, so they are never searched.
+    """
+    if len(planned) < 2 or history:
+        return list(planned)
+    return [question, *planned]
+
+
 async def plan_queries(
     provider: CompletionProvider, question: str, history: Sequence[TurnLike]
 ) -> list[str]:

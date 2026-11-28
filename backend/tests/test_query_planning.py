@@ -22,6 +22,7 @@ from app.services.query_planning import (
     format_history,
     parse_plan,
     plan_queries,
+    retrieval_queries,
 )
 from app.services.retrieval import RetrievedChunk, merge_round_robin
 
@@ -116,6 +117,14 @@ async def test_empty_plan_falls_back_to_question() -> None:
     assert await plan_queries(_Planner("  "), "Which one?", HISTORY) == ["Which one?"]
 
 
+def test_retrieval_queries_lead_with_the_question_only_for_split_first_messages() -> None:
+    split = ["A?", "B?"]
+
+    assert retrieval_queries("A and B?", [], split) == ["A and B?", "A?", "B?"]
+    assert retrieval_queries("Those two?", HISTORY, split) == split
+    assert retrieval_queries("A?", [], ["A?"]) == ["A?"]
+
+
 def test_chat_request_caps_history_at_six_turns() -> None:
     turn = {"role": "user", "content": "hi"}
     ChatRequest.model_validate({"question": "q", "history": [turn] * 6})
@@ -204,6 +213,22 @@ def test_chat_searches_once_per_planned_query(monkeypatch: pytest.MonkeyPatch) -
     assert '"queries": ["Which CSF 2.0 Function is central?", "Why is GOVERN central?"]' in (
         response.text
     )
+
+
+def test_split_first_message_also_searches_the_question_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    planner = _Planner("What does the AI RMF say?\nWhat does CSF 2.0 say?")
+
+    response, embedder, searches = _post(monkeypatch, planner, [])
+
+    assert embedder.queries == [
+        "Which one is central?",
+        "What does the AI RMF say?",
+        "What does CSF 2.0 say?",
+    ]
+    assert searches == 3
+    assert '"queries": ["What does the AI RMF say?", "What does CSF 2.0 say?"]' in response.text
 
 
 def test_chat_falls_back_to_raw_question_when_planning_fails(

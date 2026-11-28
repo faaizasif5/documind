@@ -25,6 +25,7 @@ from app.core.config import Settings
 from app.models import Document, DocumentStatus
 from app.services.ingestion import PostgresChunkStore, ingest_document
 from app.services.providers.base import CompletionProvider, EmbeddingProvider
+from app.services.query_planning import retrieval_queries
 from app.services.rate_limiter import SlidingWindowRateLimiter
 from app.services.retrieval import RetrievedChunk, merge_round_robin, retrieve_chunks
 from evals.generation import TextCache, generate_answer
@@ -183,7 +184,8 @@ async def run_retrieval(
         if not item.answerable:
             continue
         queries = await planner(item.question, item.history)
-        retrieved = _pages(await _retrieve(factory, provider, queries, max(ks)))
+        searched = retrieval_queries(item.question, item.history, queries)
+        retrieved = _pages(await _retrieve(factory, provider, searched, max(ks)))
         records.append(
             RetrievalRecord(
                 score=score_retrieval(item.id, item.tag, item.evidence_pages, retrieved, ks),
@@ -224,7 +226,9 @@ async def run_answers(
     records: list[AnswerRecord] = []
     for item in items:
         queries = await planner(item.question, item.history)
-        chunks = await _retrieve(factory, embedder, queries, top_k)
+        chunks = await _retrieve(
+            factory, embedder, retrieval_queries(item.question, item.history, queries), top_k
+        )
         generated = await generate_answer(
             completion,
             item.question,
