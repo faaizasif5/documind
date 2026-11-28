@@ -72,7 +72,8 @@ and says how far it got; rerun the same command after the reset and it resumes, 
 only on unanswered questions. Changing the prompt, the retrieved chunks or the model misses
 the answer cache.
 
-Follow-up questions are rewritten into standalone queries before search, exactly as the app
-does (`app/services/query_rewrite.py`). Rewrites are cached in `cache/rewrites.jsonl`
-(committed), so the offline CI retrieval check needs no API key; `--offline` treats a missing
-rewrite as an error, like a missing embedding.
+Every question is turned into 1–3 standalone search queries before search, exactly as the app
+does (`app/services/query_planning.py`): follow-ups are resolved against their history and
+multi-part questions are split. Plans are cached in `cache/query_plans.jsonl` (committed), so the
+offline CI retrieval check needs no API key; `--offline` treats a missing plan as an error, like a
+missing embedding.

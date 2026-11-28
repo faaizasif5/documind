@@ -13,6 +13,9 @@ counts as found if any retrieved chunk comes from it, matched on (filename, page
 |---|---|---|---|---|---|---|---|---|---|
 | 2026-11-28 | baseline | `a7e871e+dirty` | 50 | 0.470 | 0.760 | 0.840 | 0.880 | 0.733 |  |
 | 2026-11-28 | p2-rewrite | `17ddf4f+dirty` | 50 | 0.530 | 0.860 | 0.920 | 0.940 | 0.800 | follow-up query rewrite (qwen3.8-27b) |
+| 2026-11-28 | p2-hybrid | `66805e8+dirty` | 50 | 0.490 | 0.750 | 0.840 | 0.900 | 0.757 | hybrid vector+FTS (match any term), RRF k=60, 30 candidates. Worse than vector-only (0.920 / 0.800); not adopted |
+| 2026-11-28 | p2-rerank | `66805e8+dirty` | 50 | 0.630 | 0.850 | 0.890 | 0.930 | 0.825 | vector top-30 + FlashRank ms-marco-MiniLM-L-12-v2 (max_length 512), ~4.9 s/query on dev CPU, peak working set ~500 MB. Not adopted |
+| 2026-11-28 | p2-decompose | `66805e8+dirty` | 50 | 0.520 | 0.830 | 0.930 | 0.980 | 0.772 | query planning: 1-3 queries per question, round-robin merge |
 <!-- retrieval-rows -->
 
 ## Answers
@@ -25,6 +28,7 @@ scale over answered questions. Citation precision uses explicit `[Source N]` mar
 | 2026-11-28 | baseline | `f46ae91+dirty` | 60 | 4.800 | 4.080 | 0.748 | 0.400 | 0.000 | 0 | superseded: judge gpt-oss-120b, rubric v1 under-counted refusals |
 | 2026-11-28 | baseline | `f46ae91+dirty` | 60 | 4.667 | 4.208 | 0.748 | 0.800 | 0.040 | 0 | judge gpt-oss-20b, rubric v2 (current baseline). Manual read: the 2 unrefused unanswerables (un-04, un-10) do decline ("no mention of…"); judge mislabel |
 | 2026-11-28 | p2-rewrite | `17ddf4f+dirty` | 60 | 4.667 | 4.500 | 0.836 | 0.800 | 0.040 | 0 | follow-up query rewrite; judge gpt-oss-20b |
+| 2026-11-28 | p2-decompose | `66805e8+dirty` | 60 | 4.837 | 4.551 | 0.850 | 0.800 | 0.020 | 0 | query planning, round-robin to top_k=5; judge gpt-oss-20b |
 <!-- answer-rows -->
 
 ## Per-tag breakdowns
@@ -85,6 +89,51 @@ scale over answered questions. Citation precision uses explicit `[Source N]` mar
 | follow_up | 7 | 5.000 | 5.000 | 0.857 | – | 0.000 | 0 |
 | lookup | 15 | 4.867 | 4.733 | 0.922 | – | 0.000 | 0 |
 | multi_hop | 10 | 3.250 | 2.750 | 0.550 | – | 0.200 | 0 |
+| unanswerable | 10 | – | – | – | 0.800 | – | 0 |
+
+### retrieval: p2-hybrid (`66805e8+dirty`, 2026-11-28)
+
+| Group | n | recall@1 | recall@3 | recall@5 | recall@10 | mrr |
+|---|---|---|---|---|---|---|
+| overall | 50 | 0.490 | 0.750 | 0.840 | 0.900 | 0.757 |
+| cross_page | 8 | 0.375 | 0.625 | 0.750 | 0.938 | 0.830 |
+| exact_term | 10 | 0.300 | 0.900 | 1.000 | 1.000 | 0.608 |
+| follow_up | 7 | 0.571 | 0.714 | 1.000 | 1.000 | 0.707 |
+| lookup | 15 | 0.733 | 0.867 | 0.867 | 0.867 | 0.800 |
+| multi_hop | 10 | 0.350 | 0.550 | 0.600 | 0.750 | 0.817 |
+
+### retrieval: p2-rerank (`66805e8+dirty`, 2026-11-28)
+
+| Group | n | recall@1 | recall@3 | recall@5 | recall@10 | mrr |
+|---|---|---|---|---|---|---|
+| overall | 50 | 0.630 | 0.850 | 0.890 | 0.930 | 0.825 |
+| cross_page | 8 | 0.375 | 0.688 | 0.750 | 0.875 | 0.812 |
+| exact_term | 10 | 0.700 | 1.000 | 1.000 | 1.000 | 0.800 |
+| follow_up | 7 | 0.571 | 0.857 | 1.000 | 1.000 | 0.719 |
+| lookup | 15 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| multi_hop | 10 | 0.250 | 0.600 | 0.650 | 0.750 | 0.670 |
+
+### retrieval: p2-decompose (`66805e8+dirty`, 2026-11-28)
+
+| Group | n | recall@1 | recall@3 | recall@5 | recall@10 | mrr |
+|---|---|---|---|---|---|---|
+| overall | 50 | 0.520 | 0.830 | 0.930 | 0.980 | 0.772 |
+| cross_page | 8 | 0.375 | 0.750 | 0.938 | 1.000 | 0.875 |
+| exact_term | 10 | 0.400 | 0.900 | 1.000 | 1.000 | 0.642 |
+| follow_up | 7 | 0.857 | 1.000 | 1.000 | 1.000 | 0.905 |
+| lookup | 15 | 0.733 | 1.000 | 1.000 | 1.000 | 0.867 |
+| multi_hop | 10 | 0.200 | 0.450 | 0.700 | 0.900 | 0.587 |
+
+### answers: p2-decompose (`66805e8+dirty`, 2026-11-28)
+
+| Group | n | faithfulness | correctness | citation_precision | refusal_rate | false_refusal_rate | uncited_answers |
+|---|---|---|---|---|---|---|---|
+| overall | 60 | 4.837 | 4.551 | 0.850 | 0.800 | 0.020 | 0 |
+| cross_page | 8 | 5.000 | 4.750 | 0.800 | – | 0.000 | 0 |
+| exact_term | 10 | 5.000 | 5.000 | 0.950 | – | 0.000 | 0 |
+| follow_up | 7 | 5.000 | 4.714 | 0.929 | – | 0.000 | 0 |
+| lookup | 15 | 4.867 | 4.733 | 0.922 | – | 0.000 | 0 |
+| multi_hop | 10 | 4.333 | 3.444 | 0.602 | – | 0.100 | 0 |
 | unanswerable | 10 | – | – | – | 0.800 | – | 0 |
 
 <!-- breakdowns -->

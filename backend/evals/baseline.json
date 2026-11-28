@@ -1,12 +1,12 @@
 {
- "commit": "17ddf4f+dirty",
+ "commit": "66805e8+dirty",
  "retrieval": {
   "cross_page": {
-   "mrr": 0.9375,
+   "mrr": 0.875,
    "n": 8.0,
-   "recall@1": 0.4375,
+   "recall@1": 0.375,
    "recall@10": 1.0,
-   "recall@3": 0.875,
+   "recall@3": 0.75,
    "recall@5": 0.9375
   },
   "exact_term": {
@@ -18,9 +18,9 @@
    "recall@5": 1.0
   },
   "follow_up": {
-   "mrr": 0.8095238095238095,
+   "mrr": 0.9047619047619048,
    "n": 7.0,
-   "recall@1": 0.7142857142857143,
+   "recall@1": 0.8571428571428571,
    "recall@10": 1.0,
    "recall@3": 1.0,
    "recall@5": 1.0
@@ -34,20 +34,20 @@
    "recall@5": 1.0
   },
   "multi_hop": {
-   "mrr": 0.7416666666666667,
+   "mrr": 0.5866666666666667,
    "n": 10.0,
-   "recall@1": 0.3,
-   "recall@10": 0.7,
-   "recall@3": 0.5,
-   "recall@5": 0.65
+   "recall@1": 0.2,
+   "recall@10": 0.9,
+   "recall@3": 0.45,
+   "recall@5": 0.7
   },
   "overall": {
-   "mrr": 0.8,
+   "mrr": 0.7723333333333333,
    "n": 50.0,
-   "recall@1": 0.53,
-   "recall@10": 0.94,
-   "recall@3": 0.86,
-   "recall@5": 0.92
+   "recall@1": 0.52,
+   "recall@10": 0.98,
+   "recall@3": 0.83,
+   "recall@5": 0.93
   }
  },
  "tolerance": 0.02

@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -48,3 +49,28 @@ async def retrieve_chunks(
         )
         for chunk, filename in result.tuples().all()
     ]
+
+
+def merge_round_robin(
+    result_lists: Sequence[Sequence[RetrievedChunk]], top_k: int
+) -> list[RetrievedChunk]:
+    """Best remaining chunk from each list in turn, skipping duplicates, up to ``top_k``.
+
+    Gives every sub-query a share of the context, so one part of a multi-part question
+    can't take all the slots. A single list comes back unchanged.
+    """
+    merged: list[RetrievedChunk] = []
+    seen: set[tuple[uuid.UUID, int]] = set()
+    for rank in range(max((len(results) for results in result_lists), default=0)):
+        for results in result_lists:
+            if rank >= len(results):
+                continue
+            chunk = results[rank]
+            key = (chunk.document_id, chunk.chunk_index)
+            if key in seen:
+                continue
+            seen.add(key)
+            merged.append(chunk)
+            if len(merged) == top_k:
+                return merged
+    return merged

@@ -24,6 +24,7 @@ from evals.embedding_cache import CachedEmbeddingProvider, EmbeddingCache
 from evals.generation import TextCache
 from evals.judge import Judge, JudgeCache, OpenAICompatibleJSONClient
 from evals.metrics import regressions, summarize_answers, summarize_retrieval
+from evals.planner import CachedPlanner
 from evals.report import (
     ANSWER_COLUMNS,
     RETRIEVAL_COLUMNS,
@@ -34,7 +35,6 @@ from evals.report import (
     save_baseline,
     write_run,
 )
-from evals.rewrite import CachedRewriter
 from evals.runner import (
     load_corpus,
     make_session_factory,
@@ -93,10 +93,10 @@ def _embedder(settings: Settings, cache: EmbeddingCache, offline: bool) -> Cache
     )
 
 
-def _rewriter(
+def _planner(
     settings: Settings, eval_settings: EvalSettings, cache: TextCache, offline: bool
-) -> CachedRewriter:
-    return CachedRewriter(
+) -> CachedPlanner:
+    return CachedPlanner(
         None if offline else get_completion_provider(settings),
         cache,
         SlidingWindowRateLimiter(eval_settings.eval_generation_rpm, _UNLIMITED_TOKENS),
@@ -122,8 +122,8 @@ async def cmd_retrieval(args: argparse.Namespace) -> int:
     engine, factory = make_session_factory(_database_url(args, eval_settings))
     cache = EmbeddingCache.load(paths.EMBEDDING_CACHE_PATH)
     embedder = _embedder(settings, cache, args.offline)
-    rewrite_cache = TextCache.load(paths.REWRITE_CACHE_PATH)
-    rewriter = _rewriter(settings, eval_settings, rewrite_cache, args.offline)
+    plan_cache = TextCache.load(paths.PLAN_CACHE_PATH)
+    planner = _planner(settings, eval_settings, plan_cache, args.offline)
     try:
         await require_migrated(factory)
         if args.rebuild:
@@ -131,18 +131,18 @@ async def cmd_retrieval(args: argparse.Namespace) -> int:
         chunk_counts = await load_corpus(
             factory, embedder, manifest, paths.CORPUS_DIR, settings, after_document=_saver(cache)
         )
-        records = await run_retrieval(factory, embedder, items, rewriter=rewriter)
+        records = await run_retrieval(factory, embedder, items, planner=planner)
     finally:
         if cache.dirty:
             cache.save()
-        if rewrite_cache.dirty:
-            rewrite_cache.save()
+        if plan_cache.dirty:
+            plan_cache.save()
         await engine.dispose()
 
     summary = summarize_retrieval([record.score for record in records])
     print(render_table(summary, RETRIEVAL_COLUMNS))
     print(f"embeddings: {embedder.hits} cached, {embedder.misses} fetched; chunks: {chunk_counts}")
-    print(f"query rewrites: {rewriter.hits} cached, {rewriter.misses} fetched")
+    print(f"query plans: {planner.hits} cached, {planner.misses} fetched")
     run_path = write_run(
         paths.RUNS_DIR,
         "retrieval",
@@ -191,8 +191,8 @@ async def cmd_answers(args: argparse.Namespace) -> int:
     cache = EmbeddingCache.load(paths.EMBEDDING_CACHE_PATH)
     judge_cache = JudgeCache.load(paths.JUDGE_CACHE_PATH)
     answer_cache = TextCache.load(paths.ANSWER_CACHE_PATH)
-    rewrite_cache = TextCache.load(paths.REWRITE_CACHE_PATH)
-    rewriter = _rewriter(settings, eval_settings, rewrite_cache, offline=False)
+    plan_cache = TextCache.load(paths.PLAN_CACHE_PATH)
+    planner = _planner(settings, eval_settings, plan_cache, offline=False)
     generation_model = _completion_model_id(settings)
     embedder = _embedder(settings, cache, offline=False)
     judge = Judge(
@@ -214,8 +214,8 @@ async def cmd_answers(args: argparse.Namespace) -> int:
             judge_cache.save()
         if answer_cache.dirty:
             answer_cache.save()
-        if rewrite_cache.dirty:
-            rewrite_cache.save()
+        if plan_cache.dirty:
+            plan_cache.save()
 
     done = 0
 
@@ -241,7 +241,7 @@ async def cmd_answers(args: argparse.Namespace) -> int:
             top_k=args.top_k,
             max_attempts=eval_settings.eval_max_attempts,
             after_item=after_item,
-            rewriter=rewriter,
+            planner=planner,
         )
     except Exception as exc:
         signal = rate_limit_signal(exc)

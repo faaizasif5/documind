@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator, Sequence
 
 from app.schemas.chat import Source
 from app.services.providers.base import CompletionProvider
-from app.services.query_rewrite import TurnLike, format_history
+from app.services.query_planning import TurnLike, format_history
 from app.services.retrieval import RetrievedChunk
 
 logger = logging.getLogger(__name__)
@@ -106,14 +106,15 @@ async def stream_chat_response(
     question: str,
     chunks: Sequence[RetrievedChunk],
     history: Sequence[TurnLike] = (),
-    search_query: str | None = None,
+    search_queries: Sequence[str] = (),
 ) -> AsyncIterator[str]:
     """Yield Server-Sent Events: answer tokens, then citations, then a done marker.
 
-    When retrieval used a rewritten query, a ``query`` event announces it first.
+    When retrieval searched with anything other than the question as typed, a ``query`` event
+    lists those search queries first.
     """
-    if search_query is not None and search_query != question:
-        yield _sse("query", {"text": search_query})
+    if search_queries and list(search_queries) != [question]:
+        yield _sse("query", {"queries": list(search_queries)})
     if not chunks:
         yield _sse("token", {"text": NO_CONTEXT_MESSAGE})
         yield _sse("sources", [])
