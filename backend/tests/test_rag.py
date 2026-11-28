@@ -172,19 +172,19 @@ def test_build_user_prompt_with_history_adds_conversation_before_question() -> N
     )
 
 
-async def test_stream_chat_response_announces_a_rewritten_query_first() -> None:
-    rewritten = [
+async def test_stream_chat_response_announces_planned_queries_first() -> None:
+    planned = [
         event
         async for event in stream_chat_response(
-            _FakeProvider(), "Who wrote it?", [_chunk(1)], search_query="Who wrote CSF 2.0?"
+            _FakeProvider(), "Who wrote it?", [_chunk(1)], search_queries=["Who wrote CSF 2.0?"]
         )
     ]
     unchanged = [
         event
         async for event in stream_chat_response(
-            _FakeProvider(), "q?", [_chunk(1)], search_query="q?"
+            _FakeProvider(), "q?", [_chunk(1)], search_queries=["q?"]
         )
     ]
 
-    assert rewritten[0] == 'event: query\ndata: {"text": "Who wrote CSF 2.0?"}\n\n'
+    assert planned[0] == 'event: query\ndata: {"queries": ["Who wrote CSF 2.0?"]}\n\n'
     assert not any(event.startswith("event: query") for event in unchanged)

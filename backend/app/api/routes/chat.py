@@ -15,9 +15,9 @@ from app.schemas.chat import ChatRequest
 from app.schemas.errors import ErrorResponse
 from app.services.providers.base import CompletionProvider
 from app.services.providers.factory import get_completion_provider, get_embedding_provider
-from app.services.query_rewrite import rewrite_query
+from app.services.query_planning import plan_queries
 from app.services.rag import stream_chat_response
-from app.services.retrieval import retrieve_chunks
+from app.services.retrieval import merge_round_robin, retrieve_chunks
 
 logger = logging.getLogger(__name__)
 
@@ -71,23 +71,27 @@ async def chat(
     except Exception as exc:
         raise ProviderError("Failed to initialize the completion provider") from exc
 
-    search_query = await _standalone_query(completion_provider, payload)
+    search_queries = await _search_queries(completion_provider, payload)
 
     # DB + embedding work happens here (request scope) before streaming starts,
     # so provider failures surface as a proper 502 rather than a broken stream.
     try:
         embedding_provider = get_embedding_provider(settings)
-        query_embedding = await embedding_provider.embed_query(search_query)
+        query_embeddings = [await embedding_provider.embed_query(q) for q in search_queries]
     except Exception as exc:
         raise ProviderError("Failed to embed the question") from exc
 
-    chunks = await retrieve_chunks(
-        session,
-        query_embedding,
-        payload.top_k,
-        user_id=user.id,
-        document_id=payload.document_id,
-    )
+    result_lists = [
+        await retrieve_chunks(
+            session,
+            embedding,
+            payload.top_k,
+            user_id=user.id,
+            document_id=payload.document_id,
+        )
+        for embedding in query_embeddings
+    ]
+    chunks = merge_round_robin(result_lists, payload.top_k)
 
     return StreamingResponse(
         stream_chat_response(
@@ -95,20 +99,20 @@ async def chat(
             payload.question,
             chunks,
             history=payload.history,
-            search_query=search_query,
+            search_queries=search_queries,
         ),
         media_type="text/event-stream",
         headers=_SSE_HEADERS,
     )
 
 
-async def _standalone_query(provider: CompletionProvider, payload: ChatRequest) -> str:
-    """Rewrite a follow-up for search; on any failure, search with the question as asked.
+async def _search_queries(provider: CompletionProvider, payload: ChatRequest) -> list[str]:
+    """Plan the search queries; on any failure, search with the question as asked.
 
-    A failed rewrite only makes retrieval a little worse, so it must never fail the chat.
+    A failed plan only makes retrieval a little worse, so it must never fail the chat.
     """
     try:
-        return await rewrite_query(provider, payload.question, payload.history)
+        return await plan_queries(provider, payload.question, payload.history)
     except Exception:
-        logger.warning("Query rewrite failed; searching with the raw question", exc_info=True)
-        return payload.question
+        logger.warning("Query planning failed; searching with the raw question", exc_info=True)
+        return [payload.question]

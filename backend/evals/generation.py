@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app.services.providers.base import CompletionProvider
-from app.services.query_rewrite import TurnLike
+from app.services.query_planning import TurnLike
 from app.services.rag import (
     NO_CONTEXT_MESSAGE,
     SYSTEM_PROMPT,
@@ -38,7 +38,7 @@ def answer_cache_key(model: str, prompt: str) -> str:
 
 
 class TextCache:
-    """Key → text store saved as JSON lines (generated answers, query rewrites)."""
+    """Key → text store saved as JSON lines (generated answers, query plans)."""
 
     def __init__(self, path: Path, answers: dict[str, str] | None = None) -> None:
         self.path = path
