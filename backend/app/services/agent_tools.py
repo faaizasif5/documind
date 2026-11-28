@@ -1,0 +1,215 @@
+"""Tools the chat agent can call, always scoped to one user.
+
+The model sees short document labels (``D1``, ``D2``…) instead of UUIDs: they cost fewer
+tokens, can't be mangled, and only the user's own documents ever get one, so another user's
+document can't even be named. Tool output shown to the model is trimmed to fit Groq's
+8K tokens/minute budget; the full chunks are kept separately as evidence for the answer.
+
+Each call opens its own short DB session, because the agent calls the model between tools
+and a session held across those calls would keep a transaction open on the pooler.
+"""
+
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.models import Chunk, Document
+from app.services.providers.base import EmbeddingProvider, ToolCall, ToolSpec
+from app.services.retrieval import RetrievedChunk, retrieve_chunks
+
+SEARCH_RESULTS = 4
+SEARCH_EXCERPT_CHARS = 800
+PAGE_CHARS = 3000
+MAX_QUERY_CHARS = 300
+
+LIST_DOCUMENTS = ToolSpec(
+    name="list_documents",
+    description="List the user's documents with their labels (D1, D2, ...) and page counts.",
+    parameters={"type": "object", "properties": {}},
+)
+SEARCH_DOCUMENTS = ToolSpec(
+    name="search_documents",
+    description=(
+        "Search the user's documents by meaning. Returns short excerpts with document label "
+        "and page. Use one focused query per distinct thing you need."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {
+            "query": {"type": "string", "description": "What to look for."},
+            "document": {
+                "type": "string",
+                "description": "Optional label (e.g. D2) to search only that document.",
+            },
+        },
+        "required": ["query"],
+    },
+)
+READ_PAGE = ToolSpec(
+    name="read_page",
+    description="Read the full text of one page, e.g. to see the context around an excerpt.",
+    parameters={
+        "type": "object",
+        "properties": {
+            "document": {"type": "string", "description": "Document label, e.g. D1."},
+            "page": {"type": "integer", "description": "1-based page number."},
+        },
+        "required": ["document", "page"],
+    },
+)
+AGENT_TOOLS = (LIST_DOCUMENTS, SEARCH_DOCUMENTS, READ_PAGE)
+
+
+@dataclass(frozen=True, slots=True)
+class DocumentRef:
+    label: str
+    document_id: uuid.UUID
+    filename: str
+    page_count: int
+
+
+@dataclass(slots=True)
+class ToolResult:
+    """What the model sees (``content``) and the chunks it surfaced as evidence."""
+
+    content: str
+    chunks: list[RetrievedChunk] = field(default_factory=list)
+
+
+def _trim(text: str, limit: int) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[:limit].rstrip() + " …"
+
+
+class AgentToolbox:
+    """Runs the agent's tool calls for ``user_id`` (optionally limited to one document)."""
+
+    def __init__(
+        self,
+        session_factory: async_sessionmaker[AsyncSession],
+        embedder: EmbeddingProvider,
+        user_id: uuid.UUID,
+        document_id: uuid.UUID | None = None,
+    ) -> None:
+        self._sessions = session_factory
+        self._embedder = embedder
+        self._user_id = user_id
+        self._document_id = document_id
+        self._refs: dict[str, DocumentRef] | None = None
+
+    @property
+    def specs(self) -> Sequence[ToolSpec]:
+        return AGENT_TOOLS
+
+    async def run(self, call: ToolCall) -> ToolResult:
+        """Run one call. Bad input comes back as an error message the model can act on."""
+        if call.arguments is None:
+            return ToolResult(f"Error: the arguments for {call.name} were not valid JSON.")
+        if call.name == LIST_DOCUMENTS.name:
+            return await self._list_documents()
+        if call.name == SEARCH_DOCUMENTS.name:
+            return await self._search(call.arguments)
+        if call.name == READ_PAGE.name:
+            return await self._read_page(call.arguments)
+        return ToolResult(f"Error: there is no tool named {call.name!r}.")
+
+    async def document_refs(self) -> dict[str, DocumentRef]:
+        if self._refs is None:
+            stmt = (
+                select(Document.id, Document.filename, Document.page_count)
+                .where(Document.user_id == self._user_id)
+                .order_by(Document.created_at, Document.id)
+            )
+            if self._document_id is not None:
+                stmt = stmt.where(Document.id == self._document_id)
+            async with self._sessions() as session:
+                rows = (await session.execute(stmt)).tuples().all()
+            self._refs = {
+                f"D{n}": DocumentRef(f"D{n}", doc_id, filename, page_count)
+                for n, (doc_id, filename, page_count) in enumerate(rows, start=1)
+            }
+        return self._refs
+
+    async def label_for(self, document_id: uuid.UUID) -> str | None:
+        for ref in (await self.document_refs()).values():
+            if ref.document_id == document_id:
+                return ref.label
+        return None
+
+    async def _resolve(self, label: Any) -> DocumentRef | None:
+        if not isinstance(label, str):
+            return None
+        return (await self.document_refs()).get(label.strip().upper())
+
+    async def _list_documents(self) -> ToolResult:
+        refs = await self.document_refs()
+        if not refs:
+            return ToolResult("The user has no documents.")
+        lines = [f"{ref.label}: {ref.filename} ({ref.page_count} pages)" for ref in refs.values()]
+        return ToolResult("\n".join(lines))
+
+    async def _search(self, arguments: dict[str, Any]) -> ToolResult:
+        query = arguments.get("query")
+        if not isinstance(query, str) or not query.strip():
+            return ToolResult("Error: search_documents needs a non-empty 'query'.")
+        document_id = self._document_id
+        if arguments.get("document") not in (None, ""):
+            ref = await self._resolve(arguments["document"])
+            if ref is None:
+                return ToolResult(f"Error: document {arguments['document']!r} not found.")
+            document_id = ref.document_id
+
+        embedding = await self._embedder.embed_query(query.strip()[:MAX_QUERY_CHARS])
+        async with self._sessions() as session:
+            chunks = await retrieve_chunks(
+                session, embedding, SEARCH_RESULTS, user_id=self._user_id, document_id=document_id
+            )
+        if not chunks:
+            return ToolResult("No matching passages.")
+        blocks = []
+        for chunk in chunks:
+            label = await self.label_for(chunk.document_id) or "?"
+            header = f"[{label} · {chunk.filename} · page {chunk.page_number}]"
+            blocks.append(f"{header}\n{_trim(chunk.content, SEARCH_EXCERPT_CHARS)}")
+        return ToolResult("\n\n".join(blocks), chunks)
+
+    async def _read_page(self, arguments: dict[str, Any]) -> ToolResult:
+        ref = await self._resolve(arguments.get("document"))
+        if ref is None:
+            return ToolResult(f"Error: document {arguments.get('document')!r} not found.")
+        page = arguments.get("page")
+        if isinstance(page, str) and page.strip().isdigit():
+            page = int(page)
+        if not isinstance(page, int) or isinstance(page, bool) or not 1 <= page <= ref.page_count:
+            return ToolResult(f"Error: {ref.label} has pages 1 to {ref.page_count}.")
+
+        stmt = (
+            select(Chunk)
+            .join(Document, Chunk.document_id == Document.id)
+            .where(
+                Document.user_id == self._user_id,
+                Chunk.document_id == ref.document_id,
+                Chunk.page_number == page,
+            )
+            .order_by(Chunk.chunk_index)
+        )
+        async with self._sessions() as session:
+            rows = (await session.execute(stmt)).scalars().all()
+        chunks = [
+            RetrievedChunk(
+                document_id=row.document_id,
+                filename=ref.filename,
+                page_number=row.page_number,
+                chunk_index=row.chunk_index,
+                content=row.content,
+            )
+            for row in rows
+        ]
+        if not chunks:
+            return ToolResult(f"{ref.label} page {page} has no text.")
+        text = _trim(" ".join(chunk.content for chunk in chunks), PAGE_CHARS)
+        return ToolResult(f"[{ref.label} · {ref.filename} · page {page}]\n{text}", chunks)
