@@ -1,7 +1,11 @@
 from functools import lru_cache
 
 from app.core.config import Settings, get_settings
-from app.services.providers.base import CompletionProvider, EmbeddingProvider
+from app.services.providers.base import (
+    CompletionProvider,
+    EmbeddingProvider,
+    ToolCallingProvider,
+)
 from app.services.providers.gemini_provider import (
     GeminiCompletionProvider,
     GeminiEmbeddingProvider,
@@ -38,4 +42,12 @@ def get_completion_provider(settings: Settings | None = None) -> CompletionProvi
     settings = settings or get_settings()
     if settings.completion_provider == "gemini":
         return GeminiCompletionProvider(settings)
+    return GroqCompletionProvider(settings)
+
+
+def get_tool_calling_provider(settings: Settings | None = None) -> ToolCallingProvider | None:
+    """The tool-calling chat provider, or ``None`` when the selected one has no tool support."""
+    settings = settings or get_settings()
+    if settings.completion_provider == "gemini":
+        return None
     return GroqCompletionProvider(settings)

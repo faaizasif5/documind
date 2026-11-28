@@ -1,5 +1,6 @@
-from collections.abc import AsyncIterator
-from typing import Protocol, runtime_checkable
+from collections.abc import AsyncIterator, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, Literal, Protocol, runtime_checkable
 
 
 @runtime_checkable
@@ -29,4 +30,62 @@ class CompletionProvider(Protocol):
 
     def stream_completion(self, system_prompt: str, user_prompt: str) -> AsyncIterator[str]:
         """Stream the model's answer as incremental text fragments."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class ToolSpec:
+    """A tool the model may call; ``parameters`` is a JSON Schema object."""
+
+    name: str
+    description: str
+    parameters: Mapping[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class ToolCall:
+    """One tool call requested by the model.
+
+    ``arguments`` is ``None`` when the model's JSON didn't parse; ``raw_arguments`` keeps the
+    original text so the call can be echoed back to the provider unchanged.
+    """
+
+    id: str
+    name: str
+    arguments: dict[str, Any] | None
+    raw_arguments: str
+
+
+@dataclass(frozen=True, slots=True)
+class AgentMessage:
+    """A provider-agnostic chat message for tool-calling conversations."""
+
+    role: Literal["system", "user", "assistant", "tool"]
+    content: str = ""
+    tool_calls: tuple[ToolCall, ...] = ()
+    tool_call_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ToolCompletion:
+    """The model's reply: final text, or tool calls to run before asking again."""
+
+    text: str = ""
+    tool_calls: tuple[ToolCall, ...] = ()
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+
+
+@runtime_checkable
+class ToolCallingProvider(Protocol):
+    """Non-streaming completion that may return tool calls instead of text.
+
+    Separate from ``CompletionProvider`` because not every chat provider supports tools
+    (the factory returns ``None`` for those, and agent mode falls back to the simple path).
+    """
+
+    async def complete_with_tools(
+        self, messages: Sequence[AgentMessage], tools: Sequence[ToolSpec]
+    ) -> ToolCompletion:
+        """One model turn over ``messages`` with ``tools`` available."""
         ...

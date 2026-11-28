@@ -1,11 +1,14 @@
-from collections.abc import AsyncIterator
+import json
+from collections.abc import AsyncIterator, Sequence
 from typing import Any, cast
 
 import openai
 from openai import AsyncOpenAI
+from openai.types.chat import ChatCompletion
 
 from app.core.config import Settings
-from app.core.exceptions import ProviderRateLimitError
+from app.core.exceptions import ProviderError, ProviderRateLimitError
+from app.services.providers.base import AgentMessage, ToolCall, ToolCompletion, ToolSpec
 
 # Groq names the exhausted window in its 429 message, e.g.
 # "... on requests per day (RPD): Limit 1000, Used 1000 ..." or "... tokens per minute (TPM) ...".
@@ -70,3 +73,89 @@ class GroqCompletionProvider:
             delta = chunk.choices[0].delta.content
             if delta:
                 yield delta
+
+    async def complete_with_tools(
+        self, messages: Sequence[AgentMessage], tools: Sequence[ToolSpec]
+    ) -> ToolCompletion:
+        try:
+            response = await self._client.chat.completions.create(
+                model=self._model,
+                messages=cast(Any, to_openai_messages(messages)),
+                tools=cast(Any, to_openai_tools(tools)),
+                tool_choice="auto",
+                extra_body=self._extra_body or None,
+            )
+        except openai.RateLimitError as exc:
+            raise ProviderRateLimitError(
+                f"Groq chat rate limited ({self._model})",
+                retry_after_seconds=retry_after_seconds(exc),
+                daily_quota=is_daily_limit(exc),
+            ) from exc
+        except openai.APIError as exc:
+            # Includes Groq's 400 "tool_use_failed" when the model emits a malformed call.
+            raise ProviderError(f"Groq tool call failed ({self._model})") from exc
+        return parse_tool_completion(response)
+
+
+def to_openai_messages(messages: Sequence[AgentMessage]) -> list[dict[str, Any]]:
+    converted: list[dict[str, Any]] = []
+    for message in messages:
+        item: dict[str, Any] = {"role": message.role, "content": message.content}
+        if message.tool_calls:
+            item["tool_calls"] = [
+                {
+                    "id": call.id,
+                    "type": "function",
+                    "function": {"name": call.name, "arguments": call.raw_arguments},
+                }
+                for call in message.tool_calls
+            ]
+        if message.tool_call_id is not None:
+            item["tool_call_id"] = message.tool_call_id
+        converted.append(item)
+    return converted
+
+
+def to_openai_tools(tools: Sequence[ToolSpec]) -> list[dict[str, Any]]:
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": tool.name,
+                "description": tool.description,
+                "parameters": dict(tool.parameters),
+            },
+        }
+        for tool in tools
+    ]
+
+
+def _parse_arguments(raw: str) -> dict[str, Any] | None:
+    try:
+        parsed = json.loads(raw) if raw.strip() else {}
+    except json.JSONDecodeError:
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def parse_tool_completion(response: ChatCompletion) -> ToolCompletion:
+    if not response.choices:
+        raise ProviderError("Groq returned no choices")
+    message = response.choices[0].message
+    calls = tuple(
+        ToolCall(
+            id=call.id,
+            name=call.function.name,
+            arguments=_parse_arguments(call.function.arguments),
+            raw_arguments=call.function.arguments,
+        )
+        for call in message.tool_calls or []
+        if call.type == "function"
+    )
+    usage = response.usage
+    return ToolCompletion(
+        text=message.content or "",
+        tool_calls=calls,
+        prompt_tokens=usage.prompt_tokens if usage else None,
+        completion_tokens=usage.completion_tokens if usage else None,
+    )
