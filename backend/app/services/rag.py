@@ -97,7 +97,7 @@ def cited_sources(answer: str, sources: Sequence[Source]) -> list[Source]:
     return matched or list(sources)
 
 
-def _sse(event: str, data: object) -> str:
+def sse_event(event: str, data: object) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
 
 
@@ -114,11 +114,11 @@ async def stream_chat_response(
     lists those search queries first.
     """
     if search_queries and list(search_queries) != [question]:
-        yield _sse("query", {"queries": list(search_queries)})
+        yield sse_event("query", {"queries": list(search_queries)})
     if not chunks:
-        yield _sse("token", {"text": NO_CONTEXT_MESSAGE})
-        yield _sse("sources", [])
-        yield _sse("done", {})
+        yield sse_event("token", {"text": NO_CONTEXT_MESSAGE})
+        yield sse_event("sources", [])
+        yield sse_event("done", {})
         return
 
     user_prompt = build_user_prompt(question, chunks, history)
@@ -126,12 +126,12 @@ async def stream_chat_response(
     try:
         async for delta in provider.stream_completion(SYSTEM_PROMPT, user_prompt):
             answer_parts.append(delta)
-            yield _sse("token", {"text": delta})
+            yield sse_event("token", {"text": delta})
     except Exception:
         # The HTTP status is already sent, so signal the failure in-band and stop.
         logger.exception("Completion stream failed")
-        yield _sse("error", {"message": STREAM_ERROR_MESSAGE})
-        yield _sse("done", {})
+        yield sse_event("error", {"message": STREAM_ERROR_MESSAGE})
+        yield sse_event("done", {})
         return
 
     # Citations are resolved after streaming because they depend on the full answer.
@@ -139,5 +139,5 @@ async def stream_chat_response(
         source.model_dump(mode="json")
         for source in cited_sources("".join(answer_parts), build_sources(chunks))
     ]
-    yield _sse("sources", sources)
-    yield _sse("done", {})
+    yield sse_event("sources", sources)
+    yield sse_event("done", {})

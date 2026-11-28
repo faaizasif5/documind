@@ -28,11 +28,21 @@ export interface ChatTurn {
   content: string;
 }
 
+/** "agent" researches with tools before answering; "auto" only for multi-part questions. */
+export type ChatMode = "simple" | "agent" | "auto";
+
 export interface ChatRequest {
   question: string;
   top_k?: number;
   document_id?: string | null;
   history?: ChatTurn[];
+  mode?: ChatMode;
+}
+
+/** One tool call made by research mode, e.g. "Reading D1 page 12". */
+export interface AgentStep {
+  tool: string;
+  description: string;
 }
 
 export interface FieldError {

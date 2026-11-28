@@ -13,12 +13,13 @@ import {
 
 import { ApiError } from "@/lib/api";
 import { streamChat } from "@/lib/sse";
-import type { ChatTurn, Source } from "@/lib/types";
+import type { AgentStep, ChatMode, ChatTurn, Source } from "@/lib/types";
 
 export interface ChatPrompt {
   question: string;
   documentId: string | null;
   history?: ChatTurn[];
+  mode?: ChatMode;
 }
 
 // Must not exceed ChatRequest.history max_length (6) on the backend, or chat returns 422.
@@ -40,6 +41,8 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   sources: Source[];
+  /** Research-mode tool calls, in order; empty for simple answers. */
+  steps: AgentStep[];
   error: string | null;
   streaming: boolean;
   createdAt: number;
@@ -89,6 +92,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             question: prompt.question,
             document_id: prompt.documentId,
             history: prompt.history ?? [],
+            mode: prompt.mode ?? "simple",
           },
           {
             onToken: (text) =>
@@ -98,6 +102,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
               })),
             onSources: (sources) =>
               patchMessage(assistantId, (message) => ({ ...message, sources })),
+            onStep: (step) =>
+              patchMessage(assistantId, (message) => ({
+                ...message,
+                steps: [...message.steps, step],
+              })),
             onError: (errorMessage) =>
               patchMessage(assistantId, (message) => ({
                 ...message,
@@ -137,6 +146,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         question: trimmed,
         documentId: options.documentId ?? null,
         history: recentHistory(messages),
+        mode: options.mode ?? "simple",
       };
       const assistantId = createId();
       const now = Date.now();
@@ -148,6 +158,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           role: "user",
           content: trimmed,
           sources: [],
+          steps: [],
           error: null,
           streaming: false,
           createdAt: now,
@@ -157,6 +168,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           role: "assistant",
           content: "",
           sources: [],
+          steps: [],
           error: null,
           streaming: true,
           createdAt: now,
@@ -183,6 +195,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         ...message,
         content: "",
         sources: [],
+        steps: [],
         error: null,
         streaming: true,
         createdAt: Date.now(),
