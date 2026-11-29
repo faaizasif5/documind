@@ -284,7 +284,7 @@ export function ChatView() {
             <span className="hidden sm:inline">
               Enter to send · Shift+Enter for a new line ·{" "}
             </span>
-            Each question is answered independently and can contain mistakes.
+            Answers can contain mistakes.
           </p>
         </div>
       </div>

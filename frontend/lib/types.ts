@@ -45,6 +45,20 @@ export interface AgentStep {
   description: string;
 }
 
+/** A personal read-only API key. The secret itself is never returned again. */
+export interface ApiKey {
+  id: string;
+  name: string;
+  /** Start of the key, to tell keys apart. */
+  prefix: string;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export interface CreatedApiKey extends ApiKey {
+  key: string;
+}
+
 export interface FieldError {
   field: string;
   message: string;
