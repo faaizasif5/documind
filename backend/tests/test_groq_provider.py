@@ -160,3 +160,8 @@ async def test_usage_repeated_by_groq_is_reported_once() -> None:
 
 async def test_a_normal_finish_is_not_truncation() -> None:
     assert await _collect(_provider(_Completions([_chunk("x", finish="stop")]))) == "x"
+
+
+def test_default_output_cap_fits_groqs_output_tokens_per_minute() -> None:
+    # Groq rejects a request whose expected output, bounded by the cap, exceeds 1,000.
+    assert Settings.model_fields["groq_max_output_tokens"].default < 1_000

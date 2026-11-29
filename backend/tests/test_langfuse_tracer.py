@@ -1,6 +1,8 @@
 """The Langfuse adapter with an in-memory exporter: nothing leaves the process."""
 
+import json
 import logging
+import os
 import subprocess
 import sys
 import time
@@ -84,6 +86,23 @@ def test_a_question_becomes_one_trace_with_child_spans(
     assert '"input": 900' in usage and '"output": 40' in usage
     assert "simple" in str(_attribute(root, "metadata.mode"))
     assert "ok" in str(_attribute(root, "metadata.outcome"))
+
+
+def test_cost_is_estimated_only_for_models_with_a_known_price(
+    tracer: LangfuseTracer, exporter: InMemorySpanExporter
+) -> None:
+    trace = tracer.start_trace("chat", USER)
+    with traced(trace, "answer", "generation", "qwen/qwen3.8-27b") as span:
+        span.record_usage(TokenUsage(1_000_000, 500_000))
+    with traced(trace, "plan", "generation", "unpriced/model") as span:
+        span.record_usage(TokenUsage(10, 10))
+    trace.end("ok")
+
+    spans = _flush(tracer, exporter)
+
+    cost = json.loads(_attribute(spans["answer"], "cost_details"))
+    assert cost == pytest.approx({"input": 0.80, "output": 2.00})
+    assert not any(key.endswith("cost_details") for key in spans["plan"].attributes or {})
 
 
 def test_user_is_a_stable_reference_and_never_the_real_id(
@@ -253,4 +272,8 @@ def test_the_sdk_is_not_loaded_while_tracing_is_off() -> None:
         "from app.services.tracing import get_tracer; get_tracer(get_settings()); "
         "sys.exit('langfuse' in sys.modules)"
     )
-    assert subprocess.run([sys.executable, "-c", code], timeout=120).returncode == 0
+    # Windows drops empty variables on inheritance, and the child would read real keys from .env.
+    env = dict(os.environ)
+    assert env["LANGFUSE_PUBLIC_KEY"] == env["LANGFUSE_SECRET_KEY"] == ""
+    result = subprocess.run([sys.executable, "-c", code], env=env, timeout=120)
+    assert result.returncode == 0
