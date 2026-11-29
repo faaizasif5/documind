@@ -32,4 +32,6 @@ class EvalSettings(BaseSettings):
     # Agent tool calls share the generator's 8K tokens/min and re-send the conversation each
     # round (~1-2K tokens per call), so they run slower than plain generation.
     eval_agent_rpm: int = 4
+    # Attack answers are ~1K tokens, and Groq may count the output cap against its limits.
+    eval_attack_rpm: int = 5
     eval_max_attempts: int = 5
