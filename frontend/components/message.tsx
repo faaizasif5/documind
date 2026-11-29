@@ -18,6 +18,7 @@ import { useState } from "react";
 import { MarkdownAnswer } from "@/components/markdown-answer";
 import { SourcesList, sourceAnchorId } from "@/components/sources-list";
 import { useChat, type ChatMessage } from "@/hooks/use-chat";
+import { removeUnknownCitations } from "@/lib/citations";
 import type { AgentStep } from "@/lib/types";
 
 function formatTime(ms: number): string {
@@ -131,6 +132,12 @@ export function Message({ message }: { message: ChatMessage }) {
     );
   }
 
+  const sourceNumbers = message.sources.map((source) => source.number);
+  // Sources arrive after the text, so until then no citation can be called unknown.
+  const { content, removed } = message.sourcesReceived
+    ? removeUnknownCitations(message.content, sourceNumbers)
+    : { content: message.content, removed: 0 };
+
   const showActions = !message.streaming && message.content.length > 0;
 
   const focusSource = (sourceNumber: number) => {
@@ -161,8 +168,8 @@ export function Message({ message }: { message: ChatMessage }) {
       >
         {message.content ? (
           <MarkdownAnswer
-            content={message.content}
-            sourceNumbers={message.sources.map((source) => source.number)}
+            content={content}
+            sourceNumbers={sourceNumbers}
             onCitationClick={focusSource}
           />
         ) : (
@@ -177,6 +184,15 @@ export function Message({ message }: { message: ChatMessage }) {
         </p>
       )}
 
+      {removed > 0 && (
+        <p className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground">
+          <Info className="mt-0.5 size-3.5 shrink-0" />
+          {removed === 1
+            ? "Removed a citation to a source that doesn't exist."
+            : `Removed ${removed} citations to sources that don't exist.`}
+        </p>
+      )}
+
       <SourcesList
         sources={message.sources}
         messageId={message.id}
@@ -185,7 +201,7 @@ export function Message({ message }: { message: ChatMessage }) {
 
       {showActions && (
         <div className="mt-2 flex items-center gap-1">
-          <CopyButton text={message.content} />
+          <CopyButton text={content} />
           <button
             type="button"
             className={actionClass}

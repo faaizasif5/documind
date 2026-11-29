@@ -41,6 +41,8 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   sources: Source[];
+  /** True once the answer's final source list has arrived. */
+  sourcesReceived: boolean;
   /** Research-mode tool calls, in order; empty for simple answers. */
   steps: AgentStep[];
   error: string | null;
@@ -101,7 +103,11 @@ export function ChatProvider({ children }: { children: ReactNode }) {
                 content: message.content + text,
               })),
             onSources: (sources) =>
-              patchMessage(assistantId, (message) => ({ ...message, sources })),
+              patchMessage(assistantId, (message) => ({
+                ...message,
+                sources,
+                sourcesReceived: true,
+              })),
             onStep: (step) =>
               patchMessage(assistantId, (message) => ({
                 ...message,
@@ -158,6 +164,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           role: "user",
           content: trimmed,
           sources: [],
+          sourcesReceived: false,
           steps: [],
           error: null,
           streaming: false,
@@ -168,6 +175,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           role: "assistant",
           content: "",
           sources: [],
+          sourcesReceived: false,
           steps: [],
           error: null,
           streaming: true,
@@ -195,6 +203,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         ...message,
         content: "",
         sources: [],
+        sourcesReceived: false,
         steps: [],
         error: null,
         streaming: true,

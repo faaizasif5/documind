@@ -4,13 +4,7 @@ import { Children, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-/**
- * Matches a whole bracketed citation, including the grouped form models emit
- * despite the prompt ("[Source 1, Source 2]"), so every number gets a badge.
- * Markdown links are separate nodes by this point, so they can't be caught here.
- */
-const CITATION_BLOCK_PATTERN = /\[\s*Sources?\b[^\]]*\]/gi;
-const NUMBER_PATTERN = /\d+/g;
+import { CITATION_BLOCK_PATTERN, citedNumbers } from "@/lib/citations";
 
 interface MarkdownAnswerProps {
   content: string;
@@ -21,7 +15,8 @@ interface MarkdownAnswerProps {
 
 /**
  * Replaces citation markers in plain text runs with interactive references.
- * Markers split across inline markup are left as-is rather than mis-parsed.
+ * Markers split across inline markup are left as-is rather than mis-parsed, and
+ * markdown links are separate nodes by this point, so they can't be caught here.
  */
 function withCitations(
   children: ReactNode,
@@ -38,7 +33,7 @@ function withCitations(
     let match = pattern.exec(child);
 
     while (match) {
-      const numbers = (match[0].match(NUMBER_PATTERN) ?? []).map(Number);
+      const numbers = citedNumbers(match[0]);
       if (match.index > cursor) {
         parts.push(child.slice(cursor, match.index));
       }

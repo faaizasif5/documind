@@ -1,6 +1,8 @@
 import uuid
 from collections.abc import AsyncIterator
 
+import pytest
+
 from app.core.exceptions import CompletionTruncatedError
 from app.schemas.chat import ChatTurn
 from app.services.rag import (
@@ -112,11 +114,29 @@ def test_parse_cited_numbers_handles_marker_variations() -> None:
     assert parse_cited_numbers("no citations here") == set()
 
 
-def test_cited_sources_falls_back_when_nothing_resolvable() -> None:
+def test_parse_cited_numbers_ignores_other_numbers_in_the_marker() -> None:
+    # Shapes seen in real answers.
+    assert parse_cited_numbers("[Source 3: NIST.AI.600-1.pdf, page 16]") == {3}
+    assert parse_cited_numbers("[Source 4 (context from Source 1 header/page 45)]") == {1, 4}
+    assert parse_cited_numbers("[Source 3 text [Source 3. 2026 text [Source 3]") == {3}
+    assert parse_cited_numbers("[Sources 1, 2, and 4; Source 5 & 6]") == {1, 2, 4, 5, 6}
+    assert parse_cited_numbers("[Source]") == set()
+
+
+def test_cited_sources_is_empty_when_nothing_resolves() -> None:
     sources = build_sources([_chunk(1), _chunk(2)])
 
-    assert cited_sources("No markers here.", sources) == list(sources)
-    assert cited_sources("Bogus [Source 9] marker.", sources) == list(sources)
+    assert cited_sources("No markers here.", sources) == []
+    assert cited_sources("Bogus [Source 9] marker.", sources) == []
+
+
+def test_unknown_citations_are_dropped_and_logged(caplog: pytest.LogCaptureFixture) -> None:
+    sources = build_sources([_chunk(1), _chunk(2)])
+
+    cited = cited_sources("A [Source 2] b [Source 8][Source 9].", sources)
+
+    assert [source.number for source in cited] == [2]
+    assert "cited 2 unknown source(s)" in caplog.text
 
 
 async def test_stream_chat_response_emits_token_source_done_events() -> None:
