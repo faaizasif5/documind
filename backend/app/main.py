@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.router import api_router
 from app.core.config import get_settings
 from app.core.error_handlers import register_exception_handlers
+from app.services.providers.factory import warm_up_providers
 from app.services.tracing import get_tracer, shutdown_tracing
 from app.workers.ingestion_worker import build_ingestion_worker
 
@@ -17,6 +18,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     # Built here so concurrent first requests can't each start one.
     await asyncio.to_thread(get_tracer, settings)
+    await asyncio.to_thread(warm_up_providers, settings)
     worker = build_ingestion_worker(settings) if settings.ingestion_worker_enabled else None
     if worker is not None:
         worker.start()
