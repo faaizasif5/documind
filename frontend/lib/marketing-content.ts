@@ -63,7 +63,7 @@ export const NAV_LINKS: readonly NavLink[] = [
 ];
 
 export const PRIVACY_TAGLINE =
-  "Your original PDFs are never stored — only searchable text and embeddings stay.";
+  "Your original PDFs are deleted after processing — only searchable text and embeddings are kept.";
 
 export const PRIVACY_TRUST_POINTS: readonly string[] = [
   "Original PDFs discarded after processing",
@@ -107,7 +107,7 @@ export const MARKETING_FEATURES: readonly MarketingFeature[] = [
     icon: ShieldCheck,
     title: "No PDF archive",
     description:
-      "Files are processed in memory and discarded. We keep only the passages and embeddings needed to answer — scoped to your account.",
+      "Files are held only while they're processed, then deleted. We keep only the passages and embeddings needed to answer — scoped to your account.",
   },
 ];
 
@@ -126,7 +126,7 @@ export const MARKETING_FAQS: readonly MarketingFaq[] = [
   {
     question: "Do you keep my PDF files?",
     answer:
-      "No. The original PDF is processed in memory and never saved to disk or object storage. We retain only extracted text passages and embeddings so DocuMind can answer questions and cite pages. Delete a document anytime and those passages are removed too.",
+      "Only while it's processed. The original PDF waits in our database until processing ends, then it's deleted, whether that succeeded or failed. We retain only extracted text passages and embeddings so DocuMind can answer questions and cite pages. Delete a document anytime and those passages are removed too.",
   },
   {
     question: "How do I know the answer is real?",
