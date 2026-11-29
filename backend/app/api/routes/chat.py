@@ -31,6 +31,17 @@ from app.services.providers.factory import (
 from app.services.query_planning import plan_queries, retrieval_queries
 from app.services.rag import sse_event, stream_chat_response
 from app.services.retrieval import RetrievedChunk, merge_round_robin, retrieve_chunks
+from app.services.tracing import (
+    Trace,
+    TracedCompletionProvider,
+    TracedEmbeddingProvider,
+    TracedToolbox,
+    TracedToolCallingProvider,
+    Tracer,
+    get_tracer,
+    trace_stream,
+    traced,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +50,7 @@ router = APIRouter(prefix="/chat", tags=["chat"])
 DbSession = Annotated[AsyncSession, Depends(get_db_session)]
 SessionFactory = Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)]
 AppSettings = Annotated[Settings, Depends(get_settings)]
+TracerDep = Annotated[Tracer, Depends(get_tracer)]
 
 DEADLINE_MESSAGE = "The answer took too long, so it was stopped. Please try again."
 
@@ -78,25 +90,53 @@ async def chat(
     session_factory: SessionFactory,
     settings: AppSettings,
     user: CurrentUserDep,
+    tracer: TracerDep,
+) -> StreamingResponse:
+    trace = tracer.start_trace("chat", user.id)
+    trace.update(
+        requested_mode=payload.mode,
+        history_turns=len(payload.history),
+        one_document=payload.document_id is not None,
+    )
+    try:
+        return await _answer(payload, session, session_factory, settings, user.id, trace)
+    except Exception:
+        trace.end("error")
+        raise
+    except BaseException:
+        trace.end("cancelled")
+        raise
+
+
+async def _answer(
+    payload: ChatRequest,
+    session: AsyncSession,
+    session_factory: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    user_id: uuid.UUID,
+    trace: Trace,
 ) -> StreamingResponse:
     deadline = Deadline(settings.chat_deadline_seconds)
     limit = asyncio.timeout_at(deadline.at)
     try:
         async with limit:
-            events = await _prepare(payload, session, session_factory, settings, user.id)
+            events = await _prepare(payload, session, session_factory, settings, user_id, trace)
     except TimeoutError as exc:
         if not limit.expired():
             raise
         raise ProviderError(DEADLINE_MESSAGE) from exc
 
     return StreamingResponse(
-        stream_until(
-            events,
-            deadline,
-            on_timeout=(
-                sse_event("error", {"message": DEADLINE_MESSAGE}),
-                sse_event("done", {}),
+        trace_stream(
+            stream_until(
+                events,
+                deadline,
+                on_timeout=(
+                    sse_event("error", {"message": DEADLINE_MESSAGE}),
+                    sse_event("done", {}),
+                ),
             ),
+            trace,
         ),
         media_type="text/event-stream",
         headers=_SSE_HEADERS,
@@ -109,6 +149,7 @@ async def _prepare(
     session_factory: async_sessionmaker[AsyncSession],
     settings: Settings,
     user_id: uuid.UUID,
+    trace: Trace,
 ) -> AsyncIterator[str]:
     """The work before the stream starts; returns the events to stream."""
     # Optional document scope: reject cross-user IDs before any embedding work.
@@ -117,37 +158,54 @@ async def _prepare(
 
     try:
         completion_provider = get_completion_provider(settings)
-        embedding_provider = get_embedding_provider(settings)
+        raw_embedding_provider = get_embedding_provider(settings)
     except Exception as exc:
         raise ProviderError("Failed to initialize the AI providers") from exc
+
+    model = (
+        settings.gemini_completion_model
+        if settings.completion_provider == "gemini"
+        else settings.groq_completion_model
+    )
+    planner = TracedCompletionProvider(completion_provider, trace, "plan", model)
+    answerer = TracedCompletionProvider(completion_provider, trace, "answer", model)
+    embedding_provider = TracedEmbeddingProvider(
+        raw_embedding_provider, trace, settings.gemini_embedding_model
+    )
 
     tool_provider = _tool_provider(settings) if payload.mode != "simple" else None
     if payload.mode == "agent" and tool_provider is not None:
         # The agent plans its own searches, so the planning call would be wasted quota.
         search_queries = [payload.question]
     else:
-        search_queries = await _search_queries(completion_provider, payload)
+        search_queries = await _search_queries(planner, payload)
     searched = retrieval_queries(payload.question, payload.history, search_queries)
 
     use_agent = tool_provider is not None and (payload.mode == "agent" or len(search_queries) > 1)
+    trace.update(
+        mode="agent" if use_agent else "simple",
+        provider=settings.completion_provider,
+        search_queries=len(searched),
+    )
     if tool_provider is not None and use_agent:
         return _agent_events(
             payload,
             settings,
             session_factory,
             user_id,
-            completion_provider,
+            answerer,
             embedding_provider,
-            tool_provider,
+            TracedToolCallingProvider(tool_provider, trace, model),
             searched,
+            trace,
         )
 
     # DB + embedding work happens here (request scope) before streaming starts,
     # so provider failures surface as a proper 502 rather than a broken stream.
-    chunks = await _search(session, embedding_provider, searched, payload, user_id)
+    chunks = await _search(session, embedding_provider, searched, payload, user_id, trace)
 
     return stream_chat_response(
-        completion_provider,
+        answerer,
         payload.question,
         chunks,
         history=payload.history,
@@ -164,16 +222,20 @@ def _agent_events(
     embedding_provider: EmbeddingProvider,
     tool_provider: ToolCallingProvider,
     fallback_queries: list[str],
+    trace: Trace,
 ) -> AsyncIterator[str]:
     async def fallback_search() -> list[RetrievedChunk]:
         async with session_factory() as session:
-            return await _search(session, embedding_provider, fallback_queries, payload, user_id)
+            trace.update(agent_fallback=True)
+            return await _search(
+                session, embedding_provider, fallback_queries, payload, user_id, trace
+            )
 
     toolbox = AgentToolbox(session_factory, embedding_provider, user_id, payload.document_id)
     return stream_agent_chat(
         tool_provider=tool_provider,
         completion_provider=completion_provider,
-        toolbox=toolbox,
+        toolbox=TracedToolbox(toolbox, trace),
         question=payload.question,
         history=payload.history,
         fallback_search=fallback_search,
@@ -189,18 +251,22 @@ async def _search(
     queries: list[str],
     payload: ChatRequest,
     user_id: uuid.UUID,
+    trace: Trace,
 ) -> list[RetrievedChunk]:
     try:
         embeddings = [await embedding_provider.embed_query(query) for query in queries]
     except Exception as exc:
         raise ProviderError("Failed to embed the question") from exc
-    result_lists = [
-        await retrieve_chunks(
-            session, embedding, payload.top_k, user_id=user_id, document_id=payload.document_id
-        )
-        for embedding in embeddings
-    ]
-    return merge_round_robin(result_lists, payload.top_k)
+    with traced(trace, "retrieve", "retrieval") as span:
+        result_lists = [
+            await retrieve_chunks(
+                session, embedding, payload.top_k, user_id=user_id, document_id=payload.document_id
+            )
+            for embedding in embeddings
+        ]
+        chunks = merge_round_robin(result_lists, payload.top_k)
+        span.update(queries=len(queries), chunks=len(chunks))
+    return chunks
 
 
 def _tool_provider(settings: Settings) -> ToolCallingProvider | None:

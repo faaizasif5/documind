@@ -34,6 +34,28 @@ class CompletionProvider(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
+class TokenUsage:
+    """Tokens one model call used, as the provider counted them."""
+
+    prompt_tokens: int
+    completion_tokens: int
+
+
+@runtime_checkable
+class UsageReportingProvider(Protocol):
+    """A completion provider that also reports token usage for a streamed answer.
+
+    Separate from ``CompletionProvider`` because not every provider can.
+    """
+
+    def stream_with_usage(
+        self, system_prompt: str, user_prompt: str
+    ) -> AsyncIterator[str | TokenUsage]:
+        """Like ``stream_completion``, plus one ``TokenUsage`` near the end if available."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
 class ToolSpec:
     """A tool the model may call; ``parameters`` is a JSON Schema object."""
 

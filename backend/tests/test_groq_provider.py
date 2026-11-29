@@ -10,6 +10,7 @@ import pytest
 
 from app.core.config import Settings
 from app.core.exceptions import CompletionTruncatedError, ProviderRateLimitError
+from app.services.providers.base import TokenUsage
 from app.services.providers.groq_provider import GroqCompletionProvider
 
 
@@ -25,8 +26,14 @@ def _settings(**overrides: object) -> Settings:
 
 def _chunk(content: str | None, finish: str | None = None) -> SimpleNamespace:
     return SimpleNamespace(
-        choices=[SimpleNamespace(delta=SimpleNamespace(content=content), finish_reason=finish)]
+        choices=[SimpleNamespace(delta=SimpleNamespace(content=content), finish_reason=finish)],
+        usage=None,
     )
+
+
+def _usage_chunk(prompt: int, completion: int) -> SimpleNamespace:
+    usage = SimpleNamespace(prompt_tokens=prompt, completion_tokens=completion)
+    return SimpleNamespace(choices=[], usage=usage)
 
 
 class _Completions:
@@ -66,7 +73,7 @@ async def _collect(provider: GroqCompletionProvider) -> str:
 
 async def test_streams_text_and_skips_empty_chunks() -> None:
     completions = _Completions(
-        [_chunk("Alpha "), _chunk(None), SimpleNamespace(choices=[]), _chunk("[Source 1].")]
+        [_chunk("Alpha "), _chunk(None), _usage_chunk(7, 2), _chunk("[Source 1].")]
     )
 
     text = await _collect(_provider(completions))
@@ -129,6 +136,26 @@ async def test_output_is_capped_and_truncation_is_raised_after_the_text() -> Non
 
     assert received == ["partial ", "text"]
     assert completions.calls[0]["max_completion_tokens"] == 300
+
+
+async def test_stream_with_usage_reports_tokens_even_when_cut_short() -> None:
+    completions = _Completions([_chunk("text", finish="length"), _usage_chunk(100, 300)])
+    items: list[str | TokenUsage] = []
+
+    with pytest.raises(CompletionTruncatedError):
+        async for item in _provider(completions).stream_with_usage("sys", "user"):
+            items.append(item)
+
+    assert items == ["text", TokenUsage(100, 300)]
+    assert completions.calls[0]["stream_options"] == {"include_usage": True}
+
+
+async def test_usage_repeated_by_groq_is_reported_once() -> None:
+    completions = _Completions([_chunk("x"), _usage_chunk(25, 2), _usage_chunk(25, 2)])
+
+    items = [item async for item in _provider(completions).stream_with_usage("sys", "user")]
+
+    assert items == ["x", TokenUsage(25, 2)]
 
 
 async def test_a_normal_finish_is_not_truncation() -> None:

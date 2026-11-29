@@ -12,7 +12,13 @@ from app.core.exceptions import (
     ProviderError,
     ProviderRateLimitError,
 )
-from app.services.providers.base import AgentMessage, ToolCall, ToolCompletion, ToolSpec
+from app.services.providers.base import (
+    AgentMessage,
+    TokenUsage,
+    ToolCall,
+    ToolCompletion,
+    ToolSpec,
+)
 
 # Groq names the exhausted window in its 429 message, e.g.
 # "... on requests per day (RPD): Limit 1000, Used 1000 ..." or "... tokens per minute (TPM) ...".
@@ -58,6 +64,13 @@ class GroqCompletionProvider:
         )
 
     async def stream_completion(self, system_prompt: str, user_prompt: str) -> AsyncIterator[str]:
+        async for item in self.stream_with_usage(system_prompt, user_prompt):
+            if isinstance(item, str):
+                yield item
+
+    async def stream_with_usage(
+        self, system_prompt: str, user_prompt: str
+    ) -> AsyncIterator[str | TokenUsage]:
         messages = [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
@@ -67,6 +80,7 @@ class GroqCompletionProvider:
                 model=self._model,
                 messages=cast(Any, messages),
                 stream=True,
+                stream_options={"include_usage": True},
                 max_completion_tokens=self._max_output_tokens,
                 extra_body=self._extra_body or None,
             )
@@ -77,13 +91,19 @@ class GroqCompletionProvider:
                 daily_quota=is_daily_limit(exc),
             ) from exc
         truncated = False
+        usage: TokenUsage | None = None
         async for chunk in stream:
+            # Groq repeats the same totals on two chunks, so report them once, at the end.
+            if chunk.usage is not None:
+                usage = TokenUsage(chunk.usage.prompt_tokens, chunk.usage.completion_tokens)
             if not chunk.choices:
                 continue
             choice = chunk.choices[0]
             truncated = truncated or choice.finish_reason == "length"
             if choice.delta.content:
                 yield choice.delta.content
+        if usage is not None:
+            yield usage
         if truncated:
             raise CompletionTruncatedError
 
