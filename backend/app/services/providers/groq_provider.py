@@ -7,7 +7,11 @@ from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletion
 
 from app.core.config import Settings
-from app.core.exceptions import ProviderError, ProviderRateLimitError
+from app.core.exceptions import (
+    CompletionTruncatedError,
+    ProviderError,
+    ProviderRateLimitError,
+)
 from app.services.providers.base import AgentMessage, ToolCall, ToolCompletion, ToolSpec
 
 # Groq names the exhausted window in its 429 message, e.g.
@@ -40,9 +44,13 @@ class GroqCompletionProvider:
         if not settings.groq_api_key:
             raise ValueError("GROQ_API_KEY is required when COMPLETION_PROVIDER=groq")
         self._client = AsyncOpenAI(
-            api_key=settings.groq_api_key, base_url=settings.groq_base_url, max_retries=0
+            api_key=settings.groq_api_key,
+            base_url=settings.groq_base_url,
+            max_retries=0,
+            timeout=settings.ai_call_timeout_seconds,
         )
         self._model = settings.groq_completion_model
+        self._max_output_tokens = settings.groq_max_output_tokens
         self._extra_body: dict[str, Any] = (
             {"reasoning_format": settings.groq_reasoning_format}
             if settings.groq_reasoning_format
@@ -59,6 +67,7 @@ class GroqCompletionProvider:
                 model=self._model,
                 messages=cast(Any, messages),
                 stream=True,
+                max_completion_tokens=self._max_output_tokens,
                 extra_body=self._extra_body or None,
             )
         except openai.RateLimitError as exc:
@@ -67,12 +76,16 @@ class GroqCompletionProvider:
                 retry_after_seconds=retry_after_seconds(exc),
                 daily_quota=is_daily_limit(exc),
             ) from exc
+        truncated = False
         async for chunk in stream:
             if not chunk.choices:
                 continue
-            delta = chunk.choices[0].delta.content
-            if delta:
-                yield delta
+            choice = chunk.choices[0]
+            truncated = truncated or choice.finish_reason == "length"
+            if choice.delta.content:
+                yield choice.delta.content
+        if truncated:
+            raise CompletionTruncatedError
 
     async def complete_with_tools(
         self, messages: Sequence[AgentMessage], tools: Sequence[ToolSpec]
@@ -83,6 +96,7 @@ class GroqCompletionProvider:
                 messages=cast(Any, to_openai_messages(messages)),
                 tools=cast(Any, to_openai_tools(tools)),
                 tool_choice="auto",
+                max_completion_tokens=self._max_output_tokens,
                 extra_body=self._extra_body or None,
             )
         except openai.RateLimitError as exc:

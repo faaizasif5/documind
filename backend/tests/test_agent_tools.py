@@ -3,6 +3,8 @@
 import uuid
 from typing import Any
 
+import pytest
+
 from app.services.agent_tools import AGENT_TOOLS, AgentToolbox
 from app.services.providers.base import ToolCall
 
@@ -45,6 +47,28 @@ async def test_search_needs_a_query() -> None:
 
     assert (await _toolbox().run(call)).content == (
         "Error: search_documents needs a non-empty 'query'."
+    )
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "named"),
+    [
+        ("search_documents", {}, "query"),
+        ("search_documents", {"query": 5}, "query"),
+        ("search_documents", {"query": "q", "document": 2}, "document"),
+        ("read_page", {}, "document, page"),
+        ("read_page", {"document": "D1", "page": "two"}, "page"),
+        ("read_page", {"document": "D1", "page": True}, "page"),
+        ("read_page", {"document": "D1", "page": None}, "page"),
+    ],
+)
+async def test_invalid_arguments_are_named_for_the_model(
+    tool: str, arguments: dict[str, Any], named: str
+) -> None:
+    call = ToolCall(id="c", name=tool, arguments=arguments, raw_arguments="{}")
+
+    assert (await _toolbox().run(call)).content == (
+        f"Error: {tool} got missing or invalid arguments: {named}."
     )
 
 

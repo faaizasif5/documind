@@ -50,6 +50,12 @@ class Settings(BaseSettings):
     # Qwen3 models "think" before answering; "hidden" keeps that text out of the answer.
     # Set to empty for models that reject the parameter.
     groq_reasoning_format: str | None = "hidden"
+    # Groq answers and agent turns. The longest eval answers used ~530 tokens.
+    groq_max_output_tokens: int = Field(default=2_048, ge=256)
+    # One AI call (for a stream, the longest silence between chunks).
+    ai_call_timeout_seconds: float = Field(default=30.0, gt=0)
+    # A whole chat question, from request to last token.
+    chat_deadline_seconds: float = Field(default=90.0, gt=0)
     # Agent mode. Groq's free tier allows ~8K tokens/minute per model, and the final cited
     # answer (question + evidence) needs ~3-4K of that, so the tool loop gets the rest.
     agent_max_rounds: int = 4
