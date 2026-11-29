@@ -5,11 +5,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, UploadFile, status
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import ReaderSession, UserSession
 from app.core.auth import CurrentUserDep, ReaderDep
 from app.core.config import Settings, get_settings
-from app.db.session import get_db_session
 from app.models import Document, DocumentStatus
 from app.schemas.document import DocumentResponse
 from app.schemas.errors import ErrorResponse
@@ -20,7 +19,6 @@ from app.services.retrieval import join_chunks, retrieve_page
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
-DbSession = Annotated[AsyncSession, Depends(get_db_session)]
 AppSettings = Annotated[Settings, Depends(get_settings)]
 
 _AUTH_ERROR: dict[int | str, dict[str, type[ErrorResponse]]] = {401: {"model": ErrorResponse}}
@@ -61,7 +59,7 @@ def _owned_or_404(document: Document | None, user_id: uuid.UUID) -> Document:
 )
 async def upload_document(
     file: UploadFile,
-    session: DbSession,
+    session: UserSession,
     settings: AppSettings,
     user: CurrentUserDep,
 ) -> Document:
@@ -112,7 +110,7 @@ async def upload_document(
     response_model=list[DocumentResponse],
     responses=_AUTH_ERROR,
 )
-async def list_documents(session: DbSession, user: ReaderDep) -> Sequence[Document]:
+async def list_documents(session: ReaderSession, user: ReaderDep) -> Sequence[Document]:
     result = await session.execute(
         select(Document).where(Document.user_id == user.id).order_by(Document.created_at.desc())
     )
@@ -126,7 +124,7 @@ async def list_documents(session: DbSession, user: ReaderDep) -> Sequence[Docume
 )
 async def get_document(
     document_id: uuid.UUID,
-    session: DbSession,
+    session: UserSession,
     user: CurrentUserDep,
 ) -> Document:
     document = await session.get(Document, document_id)
@@ -141,7 +139,7 @@ async def get_document(
 async def read_page(
     document_id: uuid.UUID,
     page_number: Annotated[int, Path(ge=1)],
-    session: DbSession,
+    session: ReaderSession,
     user: ReaderDep,
 ) -> PageResponse:
     document = _owned_or_404(await session.get(Document, document_id), user.id)
@@ -169,7 +167,7 @@ async def read_page(
 )
 async def delete_document(
     document_id: uuid.UUID,
-    session: DbSession,
+    session: UserSession,
     user: CurrentUserDep,
 ) -> None:
     document = await session.get(Document, document_id)

@@ -16,8 +16,8 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, BeforeValidator, ValidationError
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.db.user_scope import SessionOpener
 from app.models import Document
 from app.services.providers.base import EmbeddingProvider, ToolCall, ToolSpec
 from app.services.retrieval import RetrievedChunk, retrieve_chunks, retrieve_page
@@ -118,12 +118,12 @@ class AgentToolbox:
 
     def __init__(
         self,
-        session_factory: async_sessionmaker[AsyncSession],
+        sessions: SessionOpener,
         embedder: EmbeddingProvider,
         user_id: uuid.UUID,
         document_id: uuid.UUID | None = None,
     ) -> None:
-        self._sessions = session_factory
+        self._sessions = sessions
         self._embedder = embedder
         self._user_id = user_id
         self._document_id = document_id

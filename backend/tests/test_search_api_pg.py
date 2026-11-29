@@ -1,6 +1,6 @@
 """Search and page endpoints against real Postgres + pgvector, called with an API key.
 
-Skipped unless TEST_DATABASE_URL points at a disposable database (schema is recreated).
+Skipped unless TEST_DATABASE_URL points at a disposable database (each test gets its own).
 """
 
 import os
@@ -9,13 +9,11 @@ from collections.abc import AsyncIterator
 
 import httpx
 import pytest
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.api.routes import search as search_route
 from app.core.config import get_settings
-from app.db.base import Base
 from app.db.session import get_db_session, get_session_factory
 from app.main import create_app
 from app.models import Chunk, Document, DocumentStatus
@@ -54,13 +52,8 @@ class _Embedder:
 
 
 @pytest.fixture
-async def factory() -> AsyncIterator[Factory]:
-    assert TEST_DATABASE_URL is not None
-    engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
-    async with engine.begin() as conn:
-        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-        await conn.run_sync(Base.metadata.drop_all)
-        await conn.run_sync(Base.metadata.create_all)
+async def factory(migrated_url: str) -> AsyncIterator[Factory]:
+    engine = create_async_engine(migrated_url, poolclass=NullPool)
     yield async_sessionmaker(engine, expire_on_commit=False)
     await engine.dispose()
 

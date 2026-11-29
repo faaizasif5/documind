@@ -1,5 +1,5 @@
 import uuid
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import Sequence
 from typing import Any
 
 import pytest
@@ -8,9 +8,10 @@ from fastapi.testclient import TestClient
 
 from app.api.routes import chat as chat_route
 from app.core.auth import CurrentUser, get_current_user
-from app.db.session import get_db_session
+from app.db.session import get_session_factory
 from app.main import create_app
 from app.models import Document, DocumentStatus
+from tests.doubles import fake_sessions
 
 
 class _FakeScalars:
@@ -69,11 +70,7 @@ def _build_app(
     app.dependency_overrides[get_current_user] = _current_user
 
     if session is not None:
-
-        async def _override() -> AsyncIterator[_FakeSession]:
-            yield session
-
-        app.dependency_overrides[get_db_session] = _override
+        app.dependency_overrides[get_session_factory] = fake_sessions(session)
     return app
 
 

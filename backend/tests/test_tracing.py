@@ -13,7 +13,7 @@ from app.api.routes import chat as chat_route
 from app.core.auth import CurrentUser, get_current_user
 from app.core.config import Settings, get_settings
 from app.core.exceptions import CompletionTruncatedError
-from app.db.session import get_db_session, get_session_factory
+from app.db.session import get_session_factory
 from app.main import create_app
 from app.services.agent_tools import AGENT_TOOLS, ToolResult
 from app.services.providers.base import (
@@ -35,6 +35,7 @@ from app.services.tracing import (
     trace_stream,
     traced,
 )
+from tests.doubles import fake_sessions
 
 USER = uuid.UUID("00000000-0000-4000-8000-000000000001")
 QUESTION = "SECRET-QUESTION about salaries?"
@@ -164,14 +165,6 @@ class _Toolbox:
         return ToolResult(PASSAGE, [_chunk()])
 
 
-class _NoSession:
-    async def __aenter__(self) -> None:
-        return None
-
-    async def __aexit__(self, *_exc: object) -> None:
-        return None
-
-
 async def _ask(
     monkeypatch: pytest.MonkeyPatch,
     *,
@@ -187,9 +180,6 @@ async def _ask(
     async def user() -> CurrentUser:
         return CurrentUser(id=USER)
 
-    async def db() -> AsyncIterator[None]:
-        yield None
-
     def settings() -> Settings:
         return get_settings().model_copy(update={"chat_deadline_seconds": deadline})
 
@@ -203,8 +193,7 @@ async def _ask(
     tracer = RecordingTracer()
     app = create_app()
     app.dependency_overrides[get_current_user] = user
-    app.dependency_overrides[get_db_session] = db
-    app.dependency_overrides[get_session_factory] = lambda: _NoSession
+    app.dependency_overrides[get_session_factory] = fake_sessions()
     app.dependency_overrides[get_settings] = settings
     app.dependency_overrides[get_tracer] = lambda: tracer
     transport = httpx.ASGITransport(app=app)
