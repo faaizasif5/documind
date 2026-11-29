@@ -1,3 +1,4 @@
+import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -51,7 +52,8 @@ async def search(
         )
 
     try:
-        embedding = await get_embedding_provider(settings).embed_query(payload.query)
+        async with asyncio.timeout(settings.ai_call_timeout_seconds):
+            embedding = await get_embedding_provider(settings).embed_query(payload.query)
     except Exception as exc:
         raise ProviderError("Failed to embed the query") from exc
 

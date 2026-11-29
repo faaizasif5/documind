@@ -12,8 +12,9 @@ and a session held across those calls would keep a transaction open on the poole
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Annotated, Any
 
+from pydantic import BaseModel, BeforeValidator, ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -64,6 +65,27 @@ READ_PAGE = ToolSpec(
 AGENT_TOOLS = (LIST_DOCUMENTS, SEARCH_DOCUMENTS, READ_PAGE)
 
 
+def _reject_bool(value: Any) -> Any:
+    # Pydantic would read True as page 1.
+    if isinstance(value, bool):
+        raise ValueError("not a page number")
+    return value
+
+
+def _blank_to_none(value: Any) -> Any:
+    return None if value == "" else value
+
+
+class _SearchArgs(BaseModel):
+    query: str
+    document: Annotated[str | None, BeforeValidator(_blank_to_none)] = None
+
+
+class _ReadPageArgs(BaseModel):
+    document: str
+    page: Annotated[int, BeforeValidator(_reject_bool)]
+
+
 @dataclass(frozen=True, slots=True)
 class DocumentRef:
     label: str
@@ -83,6 +105,12 @@ class ToolResult:
 def _trim(text: str, limit: int) -> str:
     text = " ".join(text.split())
     return text if len(text) <= limit else text[:limit].rstrip() + " …"
+
+
+def _invalid(tool: ToolSpec, exc: ValidationError) -> ToolResult:
+    """Name the bad arguments, so the model can fix its call."""
+    names = sorted({str(error["loc"][0]) for error in exc.errors() if error["loc"]})
+    return ToolResult(f"Error: {tool.name} got missing or invalid arguments: {', '.join(names)}.")
 
 
 class AgentToolbox:
@@ -140,9 +168,7 @@ class AgentToolbox:
                 return ref.label
         return None
 
-    async def _resolve(self, label: Any) -> DocumentRef | None:
-        if not isinstance(label, str):
-            return None
+    async def _resolve(self, label: str) -> DocumentRef | None:
         return (await self.document_refs()).get(label.strip().upper())
 
     async def _list_documents(self) -> ToolResult:
@@ -153,17 +179,21 @@ class AgentToolbox:
         return ToolResult("\n".join(lines))
 
     async def _search(self, arguments: dict[str, Any]) -> ToolResult:
-        query = arguments.get("query")
-        if not isinstance(query, str) or not query.strip():
+        try:
+            args = _SearchArgs.model_validate(arguments)
+        except ValidationError as exc:
+            return _invalid(SEARCH_DOCUMENTS, exc)
+        query = args.query.strip()
+        if not query:
             return ToolResult("Error: search_documents needs a non-empty 'query'.")
         document_id = self._document_id
-        if arguments.get("document") not in (None, ""):
-            ref = await self._resolve(arguments["document"])
+        if args.document is not None:
+            ref = await self._resolve(args.document)
             if ref is None:
-                return ToolResult(f"Error: document {arguments['document']!r} not found.")
+                return ToolResult(f"Error: document {args.document!r} not found.")
             document_id = ref.document_id
 
-        embedding = await self._embedder.embed_query(query.strip()[:MAX_QUERY_CHARS])
+        embedding = await self._embedder.embed_query(query[:MAX_QUERY_CHARS])
         async with self._sessions() as session:
             chunks = await retrieve_chunks(
                 session, embedding, SEARCH_RESULTS, user_id=self._user_id, document_id=document_id
@@ -178,13 +208,15 @@ class AgentToolbox:
         return ToolResult("\n\n".join(blocks), chunks)
 
     async def _read_page(self, arguments: dict[str, Any]) -> ToolResult:
-        ref = await self._resolve(arguments.get("document"))
+        try:
+            args = _ReadPageArgs.model_validate(arguments)
+        except ValidationError as exc:
+            return _invalid(READ_PAGE, exc)
+        ref = await self._resolve(args.document)
         if ref is None:
-            return ToolResult(f"Error: document {arguments.get('document')!r} not found.")
-        page = arguments.get("page")
-        if isinstance(page, str) and page.strip().isdigit():
-            page = int(page)
-        if not isinstance(page, int) or isinstance(page, bool) or not 1 <= page <= ref.page_count:
+            return ToolResult(f"Error: document {args.document!r} not found.")
+        page = args.page
+        if not 1 <= page <= ref.page_count:
             return ToolResult(f"Error: {ref.label} has pages 1 to {ref.page_count}.")
 
         async with self._sessions() as session:

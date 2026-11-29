@@ -172,7 +172,7 @@ async def test_read_page_rejects_bad_pages_and_other_users_documents(
     other_users = await toolbox.run(_call("read_page", document="D2", page=1))
 
     assert out_of_range.content == "Error: D1 has pages 1 to 2."
-    assert not_a_page.content == "Error: D1 has pages 1 to 2."
+    assert not_a_page.content == "Error: read_page got missing or invalid arguments: page."
     assert other_users.content == "Error: document 'D2' not found."
     assert other_users.chunks == []
 

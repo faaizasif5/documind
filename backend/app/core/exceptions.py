@@ -10,6 +10,13 @@ class ProviderError(Exception):
         self.message = message
 
 
+class CompletionTruncatedError(ProviderError):
+    """The model hit its output limit. Raised after the text it did produce was streamed."""
+
+    def __init__(self, message: str = "The AI provider cut the answer short") -> None:
+        super().__init__(message)
+
+
 class ProviderRateLimitError(ProviderError):
     """The provider kept returning 429 after retries, or a daily quota is exhausted.
 

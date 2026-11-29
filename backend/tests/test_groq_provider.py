@@ -9,7 +9,7 @@ import openai
 import pytest
 
 from app.core.config import Settings
-from app.core.exceptions import ProviderRateLimitError
+from app.core.exceptions import CompletionTruncatedError, ProviderRateLimitError
 from app.services.providers.groq_provider import GroqCompletionProvider
 
 
@@ -23,8 +23,10 @@ def _settings(**overrides: object) -> Settings:
     return Settings(**base)  # type: ignore[arg-type]
 
 
-def _chunk(content: str | None) -> SimpleNamespace:
-    return SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=content))])
+def _chunk(content: str | None, finish: str | None = None) -> SimpleNamespace:
+    return SimpleNamespace(
+        choices=[SimpleNamespace(delta=SimpleNamespace(content=content), finish_reason=finish)]
+    )
 
 
 class _Completions:
@@ -109,6 +111,25 @@ async def test_daily_429_is_flagged_as_daily_quota() -> None:
     assert caught.value.retry_after_seconds is None
 
 
-def test_sdk_retries_are_disabled() -> None:
-    provider = GroqCompletionProvider(_settings())
+def test_sdk_retries_are_disabled_and_calls_time_out() -> None:
+    provider = GroqCompletionProvider(_settings(ai_call_timeout_seconds=12))
     assert provider._client.max_retries == 0
+    assert provider._client.timeout == 12
+
+
+async def test_output_is_capped_and_truncation_is_raised_after_the_text() -> None:
+    completions = _Completions([_chunk("partial "), _chunk("text", finish="length")])
+    received: list[str] = []
+
+    with pytest.raises(CompletionTruncatedError):
+        async for delta in _provider(completions, groq_max_output_tokens=300).stream_completion(
+            "sys", "user"
+        ):
+            received.append(delta)
+
+    assert received == ["partial ", "text"]
+    assert completions.calls[0]["max_completion_tokens"] == 300
+
+
+async def test_a_normal_finish_is_not_truncation() -> None:
+    assert await _collect(_provider(_Completions([_chunk("x", finish="stop")]))) == "x"

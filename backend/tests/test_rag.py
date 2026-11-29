@@ -1,12 +1,15 @@
 import uuid
 from collections.abc import AsyncIterator
 
+from app.core.exceptions import CompletionTruncatedError
 from app.schemas.chat import ChatTurn
 from app.services.rag import (
+    TRUNCATED_NOTICE,
     build_sources,
     build_user_prompt,
     cited_sources,
     parse_cited_numbers,
+    sse_event,
     stream_chat_response,
 )
 from app.services.retrieval import RetrievedChunk
@@ -34,6 +37,12 @@ class _FailingProvider:
     async def stream_completion(self, system_prompt: str, user_prompt: str) -> AsyncIterator[str]:
         yield "partial"
         raise RuntimeError("provider exploded")
+
+
+class _TruncatedProvider:
+    async def stream_completion(self, system_prompt: str, user_prompt: str) -> AsyncIterator[str]:
+        yield "Refunds take [Source 2]"
+        raise CompletionTruncatedError
 
 
 class _CitingProvider:
@@ -130,6 +139,20 @@ async def test_stream_chat_response_emits_only_cited_sources() -> None:
     assert '"number": 2' in joined
     assert '"number": 1' not in joined
     assert '"number": 3' not in joined
+
+
+async def test_truncated_answer_says_so_and_keeps_its_citations() -> None:
+    events = [
+        event
+        async for event in stream_chat_response(_TruncatedProvider(), "q?", [_chunk(1), _chunk(2)])
+    ]
+    joined = "".join(events)
+
+    assert sse_event("token", {"text": TRUNCATED_NOTICE}) in events
+    assert "event: error" not in joined
+    assert '"number": 2' in joined
+    assert '"number": 1' not in joined
+    assert joined.endswith("event: done\ndata: {}\n\n")
 
 
 async def test_stream_chat_response_handles_no_chunks() -> None:

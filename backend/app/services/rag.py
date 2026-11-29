@@ -4,6 +4,7 @@ import re
 import uuid
 from collections.abc import AsyncIterator, Sequence
 
+from app.core.exceptions import CompletionTruncatedError
 from app.schemas.chat import Source
 from app.services.providers.base import CompletionProvider
 from app.services.query_planning import TurnLike, format_history
@@ -23,6 +24,7 @@ SYSTEM_PROMPT = (
 
 NO_CONTEXT_MESSAGE = "I couldn't find anything relevant in the uploaded documents to answer that."
 STREAM_ERROR_MESSAGE = "The answer stream was interrupted by an upstream error."
+TRUNCATED_NOTICE = "\n\n_This answer was cut short because it reached the length limit._"
 
 # Models group citations despite the prompt ("[Source 1, Source 2]"), so match the
 # whole bracketed reference and pull every number out of it.
@@ -127,6 +129,8 @@ async def stream_chat_response(
         async for delta in provider.stream_completion(SYSTEM_PROMPT, user_prompt):
             answer_parts.append(delta)
             yield sse_event("token", {"text": delta})
+    except CompletionTruncatedError:
+        yield sse_event("token", {"text": TRUNCATED_NOTICE})
     except Exception:
         # The HTTP status is already sent, so signal the failure in-band and stop.
         logger.exception("Completion stream failed")
