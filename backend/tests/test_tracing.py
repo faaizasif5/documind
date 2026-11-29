@@ -336,13 +336,26 @@ async def test_deadline_ends_the_answer_span_and_the_trace(
     assert _all_ended_once(trace)
 
 
+async def test_time_to_first_token_includes_the_work_before_streaming(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class SlowEmbedder(_Embedder):
+        async def embed_query(self, text: str) -> list[float]:
+            await asyncio.sleep(0.2)
+            return await super().embed_query(text)
+
+    _, trace = await _ask(monkeypatch, embedder=SlowEmbedder())
+
+    assert trace.attributes["seconds_to_first_token"] >= 0.15  # type: ignore[operator]
+
+
 async def test_a_closed_stream_is_cancelled() -> None:
     async def events() -> AsyncIterator[str]:
         yield "event: token\ndata: {}\n\n"
         yield "never read"
 
     trace = RecordedTrace(USER)
-    stream = trace_stream(events(), trace)
+    stream = trace_stream(events(), trace, started=0.0)
     await anext(stream)
     await stream.aclose()  # type: ignore[attr-defined]
 

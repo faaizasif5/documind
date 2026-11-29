@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import time
 import uuid
 from collections.abc import AsyncIterator
 from typing import Annotated
@@ -92,6 +93,7 @@ async def chat(
     user: CurrentUserDep,
     tracer: TracerDep,
 ) -> StreamingResponse:
+    started = time.monotonic()
     trace = tracer.start_trace("chat", user.id)
     trace.update(
         requested_mode=payload.mode,
@@ -99,7 +101,7 @@ async def chat(
         one_document=payload.document_id is not None,
     )
     try:
-        return await _answer(payload, session, session_factory, settings, user.id, trace)
+        return await _answer(payload, session, session_factory, settings, user.id, trace, started)
     except Exception:
         trace.end("error")
         raise
@@ -115,6 +117,7 @@ async def _answer(
     settings: Settings,
     user_id: uuid.UUID,
     trace: Trace,
+    started: float,
 ) -> StreamingResponse:
     deadline = Deadline(settings.chat_deadline_seconds)
     limit = asyncio.timeout_at(deadline.at)
@@ -137,6 +140,7 @@ async def _answer(
                 ),
             ),
             trace,
+            started,
         ),
         media_type="text/event-stream",
         headers=_SSE_HEADERS,

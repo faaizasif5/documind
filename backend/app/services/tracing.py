@@ -150,9 +150,14 @@ def traced(trace: Trace, name: str, kind: SpanKind, model: str | None = None) ->
     span.end()
 
 
-async def trace_stream(events: AsyncIterator[str], trace: Trace) -> AsyncIterator[str]:
-    """Pass SSE ``events`` through; record time to first token and end the trace."""
-    started = time.monotonic()
+async def trace_stream(
+    events: AsyncIterator[str], trace: Trace, started: float
+) -> AsyncIterator[str]:
+    """Pass SSE ``events`` through; record time to first token and end the trace.
+
+    ``started`` is when the question arrived (``time.monotonic()``): planning and search
+    happen before the stream starts, and the user waits for those too.
+    """
     answered = False
     outcome: Outcome = "cancelled"
     try:

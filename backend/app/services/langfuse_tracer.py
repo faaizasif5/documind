@@ -19,6 +19,7 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SpanExporter
 
 from app.core.config import Settings
+from app.services.pricing import estimate_cost
 from app.services.providers.base import TokenUsage
 from app.services.tracing import (
     AttributeValue,
@@ -53,8 +54,9 @@ def _guard() -> Iterator[None]:
 
 
 class _LangfuseSpan:
-    def __init__(self, observation: Any) -> None:
+    def __init__(self, observation: Any, model: str | None) -> None:
         self._observation = observation
+        self._model = model
         self._metadata: dict[str, AttributeValue] = {}
 
     def update(self, **attributes: AttributeValue) -> None:
@@ -65,7 +67,8 @@ class _LangfuseSpan:
     def record_usage(self, usage: TokenUsage) -> None:
         with _guard():
             self._observation.update(
-                usage_details={"input": usage.prompt_tokens, "output": usage.completion_tokens}
+                usage_details={"input": usage.prompt_tokens, "output": usage.completion_tokens},
+                cost_details=estimate_cost(self._model, usage),
             )
 
     def end(self, error: str | None = None) -> None:
@@ -95,7 +98,7 @@ class _LangfuseTrace:
         except Exception as exc:
             logger.warning("Tracing call failed: %s", type(exc).__name__)
             return NoopSpan()
-        return _LangfuseSpan(observation)
+        return _LangfuseSpan(observation, model)
 
     def update(self, **attributes: AttributeValue) -> None:
         with _guard():
