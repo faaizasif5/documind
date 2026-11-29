@@ -11,7 +11,7 @@ import fitz
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.core.auth import CurrentUser, get_current_user
+from app.core.auth import CurrentUser, get_current_user, get_reader
 from app.db.session import get_db_session
 from app.main import create_app
 from app.models import Document, DocumentStatus, IngestionJob
@@ -130,6 +130,7 @@ def _build_app(
             return CurrentUser(id=resolved)
 
         app.dependency_overrides[get_current_user] = _user
+        app.dependency_overrides[get_reader] = _user
 
     return app
 

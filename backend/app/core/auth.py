@@ -14,8 +14,11 @@ from typing import Annotated, Any
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings
+from app.db.session import get_db_session
+from app.services.api_keys import KEY_PREFIX, resolve_api_key
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 _ASYMMETRIC_ALGS = frozenset({"ES256", "RS256"})
@@ -104,3 +107,24 @@ async def get_current_user(
 
 # DI alias used by document/chat routes (Phase 7 Steps 3–4).
 CurrentUserDep = Annotated[CurrentUser, Depends(get_current_user)]
+
+
+async def get_reader(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> CurrentUser:
+    """Like ``get_current_user``, but also accepts a personal API key.
+
+    Use only on read endpoints: this is what keeps API keys read-only.
+    """
+    if credentials is None or not credentials.credentials.startswith(KEY_PREFIX):
+        return await get_current_user(credentials, settings)
+
+    user_id = await resolve_api_key(session, credentials.credentials)
+    if user_id is None:
+        raise _unauthorized("Invalid or revoked API key")
+    return CurrentUser(id=user_id)
+
+
+ReaderDep = Annotated[CurrentUser, Depends(get_reader)]
