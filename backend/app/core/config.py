@@ -15,6 +15,8 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         case_sensitive=False,
+        # Hashable, so the provider factory can cache clients by settings.
+        frozen=True,
     )
 
     app_env: str = "local"
