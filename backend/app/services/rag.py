@@ -26,9 +26,14 @@ NO_CONTEXT_MESSAGE = "I couldn't find anything relevant in the uploaded document
 STREAM_ERROR_MESSAGE = "The answer stream was interrupted by an upstream error."
 TRUNCATED_NOTICE = "\n\n_This answer was cut short because it reached the length limit._"
 
-# Models group citations despite the prompt ("[Source 1, Source 2]"), so match the
-# whole bracketed reference and pull every number out of it.
+# Models group citations despite the prompt ("[Source 1, Source 2]"), so match the whole
+# bracketed reference. Only numbers after the word "Source" count: a block can also hold page
+# numbers or filenames ("[Source 3: NIST.AI.600-1.pdf, page 16]"). Keep in step with the
+# frontend's lib/citations.ts.
 CITATION_BLOCK_PATTERN = re.compile(r"\[\s*Sources?\b[^\]]*\]", re.IGNORECASE)
+_REFERENCE_PATTERN = re.compile(
+    r"\bSources?\s+(\d+(?:(?:\s*(?:,|;|&|-|\band\b))+\s*\d+)*)", re.IGNORECASE
+)
 _NUMBER_PATTERN = re.compile(r"\d+")
 
 
@@ -82,21 +87,21 @@ def parse_cited_numbers(answer: str) -> set[int]:
     return {
         int(number)
         for block in CITATION_BLOCK_PATTERN.findall(answer)
-        for number in _NUMBER_PATTERN.findall(block)
+        for reference in _REFERENCE_PATTERN.findall(block)
+        for number in _NUMBER_PATTERN.findall(reference)
     }
 
 
 def cited_sources(answer: str, sources: Sequence[Source]) -> list[Source]:
-    """Narrow retrieved sources to the ones the answer actually cites.
+    """Narrow retrieved sources to the ones the answer actually cites, possibly none.
 
-    Retrieval returns top-k passages, but an answer usually leans on a subset;
-    listing the rest implies the answer used documents it never touched. If the
-    model cited nothing resolvable, fall back to everything so provenance is
-    never silently dropped.
+    Listing the rest would imply the answer used documents it never touched.
     """
     cited = parse_cited_numbers(answer)
-    matched = [source for source in sources if source.number in cited]
-    return matched or list(sources)
+    unknown = cited - {source.number for source in sources}
+    if unknown:
+        logger.warning("Answer cited %d unknown source(s)", len(unknown))
+    return [source for source in sources if source.number in cited]
 
 
 def sse_event(event: str, data: object) -> str:
