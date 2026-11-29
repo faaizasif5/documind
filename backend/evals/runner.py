@@ -9,6 +9,7 @@ import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from alembic.config import Config
 from alembic.script import ScriptDirectory
@@ -28,6 +29,7 @@ from app.services.providers.base import CompletionProvider, EmbeddingProvider
 from app.services.query_planning import retrieval_queries
 from app.services.rate_limiter import SlidingWindowRateLimiter
 from app.services.retrieval import RetrievedChunk, merge_round_robin, retrieve_chunks
+from evals.agent_runs import AgentRun, AgentStats
 from evals.generation import TextCache, generate_answer
 from evals.judge import Judge, JudgeVerdict
 from evals.metrics import (
@@ -206,6 +208,11 @@ class AnswerRecord:
     cited: list[PageRef]
     retrieved: list[PageRef]
     verdict: JudgeVerdict
+    agent: AgentStats | None = None
+
+
+AgentRunner = Callable[[str, Sequence[Turn]], Awaitable[AgentRun]]
+AnswerMode = Literal["simple", "agent", "auto"]
 
 
 async def run_answers(
@@ -222,13 +229,23 @@ async def run_answers(
     max_attempts: int,
     after_item: Callable[[], None] | None = None,
     planner: Planner = _as_asked,
+    mode: AnswerMode = "simple",
+    agent: AgentRunner | None = None,
 ) -> list[AnswerRecord]:
+    """Answer and judge each item; ``mode`` follows the chat route's simple/agent/auto rule."""
+    if mode != "simple" and agent is None:
+        raise ValueError(f"mode={mode!r} needs an agent runner")
     records: list[AnswerRecord] = []
     for item in items:
-        queries = await planner(item.question, item.history)
-        chunks = await _retrieve(
-            factory, embedder, retrieval_queries(item.question, item.history, queries), top_k
-        )
+        queries = [item.question] if mode == "agent" else await planner(item.question, item.history)
+        stats: AgentStats | None = None
+        if agent is not None and (mode == "agent" or (mode == "auto" and len(queries) > 1)):
+            run = await agent(item.question, item.history)
+            chunks, stats = run.evidence, run.stats
+        else:
+            chunks = await _retrieve(
+                factory, embedder, retrieval_queries(item.question, item.history, queries), top_k
+            )
         generated = await generate_answer(
             completion,
             item.question,
@@ -266,6 +283,7 @@ async def run_answers(
                 cited=sorted(generated.cited_pages),
                 retrieved=_pages(chunks),
                 verdict=verdict,
+                agent=stats,
             )
         )
         if after_item is not None:

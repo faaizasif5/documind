@@ -29,4 +29,7 @@ class EvalSettings(BaseSettings):
     # Groq allows 8,000 tokens/min per model and a judge call is ~3K tokens, so ~2/min fits.
     eval_judge_rpm: int = 2
     eval_generation_rpm: int = 15
+    # Agent tool calls share the generator's 8K tokens/min and re-send the conversation each
+    # round (~1-2K tokens per call), so they run slower than plain generation.
+    eval_agent_rpm: int = 4
     eval_max_attempts: int = 5
