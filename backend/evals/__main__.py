@@ -2,7 +2,8 @@
 
     python -m evals validate
     python -m evals retrieval [--offline] [--record --label L] [--check-baseline]
-    python -m evals answers [--record --label L] [--limit N]
+    python -m evals answers [--record --label L] [--limit N] [--mode simple|agent|auto]
+                            [--tags multi_hop,cross_page]
 
 Needs EVAL_DATABASE_URL (or --database-url): a disposable Postgres+pgvector with
 ``alembic upgrade head`` applied. Never the production database.
@@ -15,10 +16,18 @@ import sys
 from collections.abc import Callable
 from dataclasses import asdict
 
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
 from app.core.config import Settings, get_settings
-from app.services.providers.factory import get_completion_provider, get_embedding_provider
+from app.services.providers.factory import (
+    get_completion_provider,
+    get_embedding_provider,
+    get_tool_calling_provider,
+)
 from app.services.rate_limiter import SlidingWindowRateLimiter
 from evals import paths
+from evals.agent_report import render_agent_summary, summarize_agent_runs
+from evals.agent_runs import CachedAgent, ThrottledToolProvider
 from evals.config import EvalSettings
 from evals.embedding_cache import CachedEmbeddingProvider, EmbeddingCache
 from evals.generation import TextCache
@@ -36,6 +45,7 @@ from evals.report import (
     write_run,
 )
 from evals.runner import (
+    EVAL_USER_ID,
     load_corpus,
     make_session_factory,
     require_disposable_database,
@@ -45,7 +55,7 @@ from evals.runner import (
     run_retrieval,
 )
 from evals.schema import CorpusManifest, GoldenItem, corpus_problems, load_golden, load_manifest
-from evals.throttle import rate_limit_signal
+from evals.throttle import describe_limit, rate_limit_signal
 
 logger = logging.getLogger("evals")
 
@@ -102,6 +112,34 @@ def _planner(
         SlidingWindowRateLimiter(eval_settings.eval_generation_rpm, _UNLIMITED_TOKENS),
         model=_completion_model_id(settings),
         max_attempts=eval_settings.eval_max_attempts,
+    )
+
+
+def _agent(
+    settings: Settings,
+    eval_settings: EvalSettings,
+    cache: TextCache,
+    factory: async_sessionmaker[AsyncSession],
+    embedder: CachedEmbeddingProvider,
+    mode: str,
+) -> CachedAgent | None:
+    if mode == "simple":
+        return None
+    provider = get_tool_calling_provider(settings)
+    if provider is None:
+        raise SystemExit(f"--mode {mode} needs a tool-calling provider (COMPLETION_PROVIDER=groq)")
+    return CachedAgent(
+        ThrottledToolProvider(
+            provider,
+            SlidingWindowRateLimiter(eval_settings.eval_agent_rpm, _UNLIMITED_TOKENS),
+            max_attempts=eval_settings.eval_max_attempts,
+        ),
+        cache,
+        factory,
+        embedder,
+        settings,
+        model=_completion_model_id(settings),
+        user_id=EVAL_USER_ID,
     )
 
 
@@ -185,6 +223,9 @@ async def cmd_answers(args: argparse.Namespace) -> int:
     if not eval_settings.groq_api_key:
         raise SystemExit("GROQ_API_KEY is required for the answer judge")
     manifest, items = _load_inputs()
+    if args.tags:
+        wanted = {tag.strip() for tag in args.tags.split(",") if tag.strip()}
+        items = [item for item in items if item.tag in wanted]
     if args.limit:
         items = items[: args.limit]
     engine, factory = make_session_factory(_database_url(args, eval_settings))
@@ -192,6 +233,7 @@ async def cmd_answers(args: argparse.Namespace) -> int:
     judge_cache = JudgeCache.load(paths.JUDGE_CACHE_PATH)
     answer_cache = TextCache.load(paths.ANSWER_CACHE_PATH)
     plan_cache = TextCache.load(paths.PLAN_CACHE_PATH)
+    agent_cache = TextCache.load(paths.AGENT_CACHE_PATH)
     planner = _planner(settings, eval_settings, plan_cache, offline=False)
     generation_model = _completion_model_id(settings)
     embedder = _embedder(settings, cache, offline=False)
@@ -216,7 +258,10 @@ async def cmd_answers(args: argparse.Namespace) -> int:
             answer_cache.save()
         if plan_cache.dirty:
             plan_cache.save()
+        if agent_cache.dirty:
+            agent_cache.save()
 
+    agent = _agent(settings, eval_settings, agent_cache, factory, embedder, args.mode)
     done = 0
 
     def after_item() -> None:
@@ -242,15 +287,19 @@ async def cmd_answers(args: argparse.Namespace) -> int:
             max_attempts=eval_settings.eval_max_attempts,
             after_item=after_item,
             planner=planner,
+            mode=args.mode,
+            agent=agent,
         )
     except Exception as exc:
         signal = rate_limit_signal(exc)
         if signal is None or not signal.daily_quota:
             raise
         # Everything finished so far is cached; the next run resumes from here.
+        limit = describe_limit(exc)
         print(
-            f"Daily quota reached after {done} of {len(items)} questions. Answers and "
-            "verdicts so far are cached; rerun the same command after the quota resets.",
+            f"Daily quota reached after {done} of {len(items)} questions"
+            f"{f' ({limit})' if limit else ''}. Answers and verdicts so far are cached; rerun "
+            "the same command after the quota resets.",
             file=sys.stderr,
         )
         return 3
@@ -261,6 +310,10 @@ async def cmd_answers(args: argparse.Namespace) -> int:
     summary = summarize_answers([record.score for record in records])
     print(render_table(summary, ANSWER_COLUMNS))
     print(f"judge: {judge.calls} calls, {judge.cache_hits} cached")
+    agent_summary = summarize_agent_runs(records, items)
+    if agent is not None:
+        print(f"agent runs: {agent.hits} cached, {agent.misses} run")
+        print(render_agent_summary(agent_summary))
     run_path = write_run(
         paths.RUNS_DIR,
         "answers",
@@ -270,7 +323,10 @@ async def cmd_answers(args: argparse.Namespace) -> int:
             "judge_model": eval_settings.eval_judge_model,
             "generator": generation_model,
             "top_k": args.top_k,
+            "mode": args.mode,
+            "tags": args.tags,
             "summary": summary,
+            "agent_summary": agent_summary,
             "records": [asdict(record) for record in records],
         },
     )
@@ -318,6 +374,10 @@ def build_parser() -> argparse.ArgumentParser:
     common(answers)
     answers.add_argument("--top-k", type=int, default=5)
     answers.add_argument("--limit", type=int, default=0)
+    answers.add_argument(
+        "--mode", choices=("simple", "agent", "auto"), default="simple", help="chat mode to test"
+    )
+    answers.add_argument("--tags", default="", help="comma-separated tags, e.g. multi_hop")
     return parser
 
 

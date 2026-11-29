@@ -4,6 +4,7 @@ Same rule as the app: every attempt, including retries, acquires from a limiter,
 and a 429 pauses all callers for the provider's retry hint.
 """
 
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
@@ -34,6 +35,31 @@ def rate_limit_signal(exc: BaseException) -> RateLimitSignal | None:
     if isinstance(exc, openai.RateLimitError):
         # Groq's per-day limits (RPD/TPD) roll over a 24 h window: waiting minutes won't help.
         return RateLimitSignal(retry_after_seconds(exc), daily_quota=is_daily_limit(exc))
+    return None
+
+
+_GROQ_LIMIT = re.compile(
+    r"model `(?P<model>[^`]+)`.*? on (?P<window>[a-z ]+ \(\w+\)): Limit (?P<limit>\d+), "
+    r"Used (?P<used>\d+), Requested (?P<requested>\d+)",
+    re.S,
+)
+
+
+def describe_limit(exc: BaseException) -> str | None:
+    """Which Groq limit a 429 hit, e.g. "qwen/x tokens per day (TPD): used 1 of 2".
+
+    Searches the exception and its causes (``ProviderRateLimitError`` wraps the SDK error),
+    and leaves out the organization id that Groq's message also contains.
+    """
+    current: BaseException | None = exc
+    while current is not None:
+        match = _GROQ_LIMIT.search(str(current))
+        if match:
+            return (
+                f"{match['model']} {match['window']}: used {match['used']} of {match['limit']}, "
+                f"this request needed {match['requested']}"
+            )
+        current = current.__cause__
     return None
 
 

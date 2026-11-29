@@ -72,6 +72,12 @@ and says how far it got; rerun the same command after the reset and it resumes, 
 only on unanswered questions. Changing the prompt, the retrieved chunks or the model misses
 the answer cache.
 
+`answers --mode agent|auto` runs the research agent; `--tags multi_hop,cross_page` limits the
+question types. Agent runs are cached in `cache/agent_runs.jsonl` (keyed by model, prompt, tools,
+limits, question and history). They share the qwen free tier's 200K tokens/day; on that limit the
+command exits 3 and resumes the same way. A `--tags` run records a subset row, so say so in
+`--notes`.
+
 Every question is turned into 1–3 standalone search queries before search, exactly as the app
 does (`app/services/query_planning.py`): follow-ups are resolved against their history and
 multi-part questions are split. Plans are cached in `cache/query_plans.jsonl` (committed), so the

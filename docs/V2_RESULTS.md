@@ -31,6 +31,8 @@ scale over answered questions. Citation precision uses explicit `[Source N]` mar
 | 2026-11-28 | p2-rewrite | `17ddf4f+dirty` | 60 | 4.667 | 4.500 | 0.836 | 0.800 | 0.040 | 0 | follow-up query rewrite; judge gpt-oss-20b |
 | 2026-11-28 | p2-decompose | `66805e8+dirty` | 60 | 4.837 | 4.551 | 0.850 | 0.800 | 0.020 | 0 | query planning, round-robin to top_k=5; judge gpt-oss-20b |
 | 2026-11-28 | p2-lead-question | `793d6bf+dirty` | 60 | 4.857 | 4.571 | 0.850 | 0.800 | 0.020 | 0 | whole question first for split questions; judge gpt-oss-20b |
+| 2026-11-29 | p3-agent-hop | `3a4a6cd+dirty` | 18 | 4.667 | 4.111 | 0.597 | – | 0.000 | 0 | SUBSET: 18 multi_hop + cross_page items only, all through the agent. Evidence page recall 0.778 vs 0.806 for p2-lead-question on the same items; mean 2,639 tokens, 18/18 stopped on the token budget |
+| 2026-11-29 | p3-auto | `3a4a6cd+dirty` | 60 | 4.837 | 4.592 | 0.833 | 0.800 | 0.020 | 0 | agent only when the planner splits the question (11 of 60); other 49 identical to p2-lead-question. Not adopted as default |
 <!-- answer-rows -->
 
 ## Per-tag breakdowns
@@ -159,6 +161,26 @@ scale over answered questions. Citation precision uses explicit `[Source N]` mar
 | follow_up | 7 | 5.000 | 4.714 | 0.929 | – | 0.000 | 0 |
 | lookup | 15 | 4.867 | 4.733 | 0.922 | – | 0.000 | 0 |
 | multi_hop | 10 | 4.444 | 3.556 | 0.602 | – | 0.100 | 0 |
+| unanswerable | 10 | – | – | – | 0.800 | – | 0 |
+
+### answers: p3-agent-hop (`3a4a6cd+dirty`, 2026-11-29)
+
+| Group | n | faithfulness | correctness | citation_precision | refusal_rate | false_refusal_rate | uncited_answers |
+|---|---|---|---|---|---|---|---|
+| overall | 18 | 4.667 | 4.111 | 0.597 | – | 0.000 | 0 |
+| cross_page | 8 | 5.000 | 4.500 | 0.729 | – | 0.000 | 0 |
+| multi_hop | 10 | 4.400 | 3.800 | 0.492 | – | 0.000 | 0 |
+
+### answers: p3-auto (`3a4a6cd+dirty`, 2026-11-29)
+
+| Group | n | faithfulness | correctness | citation_precision | refusal_rate | false_refusal_rate | uncited_answers |
+|---|---|---|---|---|---|---|---|
+| overall | 60 | 4.837 | 4.592 | 0.833 | 0.800 | 0.020 | 0 |
+| cross_page | 8 | 5.000 | 4.750 | 0.800 | – | 0.000 | 0 |
+| exact_term | 10 | 5.000 | 5.000 | 0.950 | – | 0.000 | 0 |
+| follow_up | 7 | 5.000 | 4.714 | 0.929 | – | 0.000 | 0 |
+| lookup | 15 | 4.867 | 4.733 | 0.922 | – | 0.000 | 0 |
+| multi_hop | 10 | 4.333 | 3.667 | 0.509 | – | 0.100 | 0 |
 | unanswerable | 10 | – | – | – | 0.800 | – | 0 |
 
 <!-- breakdowns -->
