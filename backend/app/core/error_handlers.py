@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Mapping
 
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -19,21 +20,28 @@ _STATUS_CODES: dict[int, str] = {
     status.HTTP_413_REQUEST_ENTITY_TOO_LARGE: "payload_too_large",
     status.HTTP_415_UNSUPPORTED_MEDIA_TYPE: "unsupported_media_type",
     status.HTTP_422_UNPROCESSABLE_ENTITY: "unprocessable_entity",
+    status.HTTP_429_TOO_MANY_REQUESTS: "rate_limited",
     status.HTTP_502_BAD_GATEWAY: "upstream_provider_error",
 }
 
 
 def _envelope(
-    status_code: int, code: str, message: str, details: list[FieldError] | None = None
+    status_code: int,
+    code: str,
+    message: str,
+    details: list[FieldError] | None = None,
+    headers: Mapping[str, str] | None = None,
 ) -> JSONResponse:
     body = ErrorResponse(error=ErrorDetail(code=code, message=message, details=details))
-    return JSONResponse(status_code=status_code, content=body.model_dump(exclude_none=True))
+    return JSONResponse(
+        status_code=status_code, content=body.model_dump(exclude_none=True), headers=headers
+    )
 
 
 async def _http_exception_handler(_: Request, exc: StarletteHTTPException) -> JSONResponse:
     code = _STATUS_CODES.get(exc.status_code, "error")
     message = exc.detail if isinstance(exc.detail, str) else "Request failed"
-    return _envelope(exc.status_code, code, message)
+    return _envelope(exc.status_code, code, message, headers=exc.headers)
 
 
 async def _validation_exception_handler(_: Request, exc: RequestValidationError) -> JSONResponse:

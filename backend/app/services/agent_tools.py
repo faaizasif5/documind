@@ -17,9 +17,9 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.models import Chunk, Document
+from app.models import Document
 from app.services.providers.base import EmbeddingProvider, ToolCall, ToolSpec
-from app.services.retrieval import RetrievedChunk, retrieve_chunks
+from app.services.retrieval import RetrievedChunk, retrieve_chunks, retrieve_page
 
 SEARCH_RESULTS = 4
 SEARCH_EXCERPT_CHARS = 500
@@ -187,28 +187,8 @@ class AgentToolbox:
         if not isinstance(page, int) or isinstance(page, bool) or not 1 <= page <= ref.page_count:
             return ToolResult(f"Error: {ref.label} has pages 1 to {ref.page_count}.")
 
-        stmt = (
-            select(Chunk)
-            .join(Document, Chunk.document_id == Document.id)
-            .where(
-                Document.user_id == self._user_id,
-                Chunk.document_id == ref.document_id,
-                Chunk.page_number == page,
-            )
-            .order_by(Chunk.chunk_index)
-        )
         async with self._sessions() as session:
-            rows = (await session.execute(stmt)).scalars().all()
-        chunks = [
-            RetrievedChunk(
-                document_id=row.document_id,
-                filename=ref.filename,
-                page_number=row.page_number,
-                chunk_index=row.chunk_index,
-                content=row.content,
-            )
-            for row in rows
-        ]
+            chunks = await retrieve_page(session, ref.document_id, page, self._user_id)
         if not chunks:
             return ToolResult(f"{ref.label} page {page} has no text.")
         text = _trim(" ".join(chunk.content for chunk in chunks), PAGE_CHARS)

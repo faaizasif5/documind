@@ -7,6 +7,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Chunk, Document
 
+# Shorter matches are more likely coincidence than chunk overlap.
+_MIN_OVERLAP_CHARS = 20
+
 
 @dataclass(slots=True)
 class RetrievedChunk:
@@ -49,6 +52,51 @@ async def retrieve_chunks(
         )
         for chunk, filename in result.tuples().all()
     ]
+
+
+async def retrieve_page(
+    session: AsyncSession, document_id: uuid.UUID, page_number: int, user_id: uuid.UUID
+) -> list[RetrievedChunk]:
+    """Every chunk of one page in reading order, scoped to ``user_id``."""
+    stmt = (
+        select(Chunk, Document.filename)
+        .join(Document, Chunk.document_id == Document.id)
+        .where(
+            Document.user_id == user_id,
+            Chunk.document_id == document_id,
+            Chunk.page_number == page_number,
+        )
+        .order_by(Chunk.chunk_index)
+    )
+    result = await session.execute(stmt)
+    return [
+        RetrievedChunk(
+            document_id=chunk.document_id,
+            filename=filename,
+            page_number=chunk.page_number,
+            chunk_index=chunk.chunk_index,
+            content=chunk.content,
+        )
+        for chunk, filename in result.tuples().all()
+    ]
+
+
+def join_chunks(contents: Sequence[str]) -> str:
+    """Consecutive chunks as one text, without repeating the overlap chunking adds."""
+    if not contents:
+        return ""
+    text = contents[0]
+    for content in contents[1:]:
+        overlap = _overlap_length(text, content)
+        text += content[overlap:] if overlap else f"\n{content}"
+    return text
+
+
+def _overlap_length(before: str, after: str) -> int:
+    for length in range(min(len(before), len(after)), _MIN_OVERLAP_CHARS - 1, -1):
+        if before.endswith(after[:length]):
+            return length
+    return 0
 
 
 def merge_round_robin(

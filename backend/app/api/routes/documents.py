@@ -3,7 +3,7 @@ import uuid
 from collections.abc import Sequence
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Path, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,8 +13,10 @@ from app.db.session import get_db_session
 from app.models import Document, DocumentStatus
 from app.schemas.document import DocumentResponse
 from app.schemas.errors import ErrorResponse
+from app.schemas.search import PageResponse
 from app.services import pdf_extraction
 from app.services.job_queue import enqueue_ingestion
+from app.services.retrieval import join_chunks, retrieve_page
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -25,6 +27,11 @@ _AUTH_ERROR: dict[int | str, dict[str, type[ErrorResponse]]] = {401: {"model": E
 _NOT_FOUND_ERROR: dict[int | str, dict[str, type[ErrorResponse]]] = {
     401: {"model": ErrorResponse},
     404: {"model": ErrorResponse},
+}
+_PAGE_ERRORS: dict[int | str, dict[str, type[ErrorResponse]]] = {
+    401: {"model": ErrorResponse},
+    404: {"model": ErrorResponse},
+    409: {"model": ErrorResponse},
 }
 _UPLOAD_ERRORS: dict[int | str, dict[str, type[ErrorResponse]]] = {
     400: {"model": ErrorResponse},
@@ -124,6 +131,35 @@ async def get_document(
 ) -> Document:
     document = await session.get(Document, document_id)
     return _owned_or_404(document, user.id)
+
+
+@router.get(
+    "/{document_id}/pages/{page_number}",
+    response_model=PageResponse,
+    responses=_PAGE_ERRORS,
+)
+async def read_page(
+    document_id: uuid.UUID,
+    page_number: Annotated[int, Path(ge=1)],
+    session: DbSession,
+    user: ReaderDep,
+) -> PageResponse:
+    document = _owned_or_404(await session.get(Document, document_id), user.id)
+    if document.status is not DocumentStatus.ready:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="The document is not ready to read"
+        )
+    if page_number > document.page_count:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Page not found")
+
+    chunks = await retrieve_page(session, document.id, page_number, user.id)
+    return PageResponse(
+        document_id=document.id,
+        filename=document.filename,
+        page_number=page_number,
+        page_count=document.page_count,
+        text=join_chunks([chunk.content for chunk in chunks]),
+    )
 
 
 @router.delete(
