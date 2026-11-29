@@ -8,12 +8,18 @@ async generators and the streaming response's own task, where context variables 
 over reliably.
 """
 
+import asyncio
+import logging
 import time
 import uuid
 from collections.abc import AsyncIterator, Iterator, Sequence
 from contextlib import contextmanager
-from typing import Literal, Protocol
+from functools import lru_cache
+from typing import Annotated, Literal, Protocol
 
+from fastapi import Depends
+
+from app.core.config import Settings, get_settings
 from app.services.agent_tools import ToolResult
 from app.services.providers.base import (
     AgentMessage,
@@ -26,6 +32,10 @@ from app.services.providers.base import (
     ToolSpec,
     UsageReportingProvider,
 )
+
+logger = logging.getLogger(__name__)
+
+_SHUTDOWN_SECONDS = 5.0
 
 SpanKind = Literal["generation", "embedding", "retrieval", "tool"]
 AttributeValue = str | int | float | bool
@@ -88,8 +98,44 @@ class NoopTracer:
         return NoopTrace()
 
 
-def get_tracer() -> Tracer:
-    return NoopTracer()
+def get_tracer(settings: Annotated[Settings, Depends(get_settings)]) -> Tracer:
+    if not settings.langfuse_public_key or not settings.langfuse_secret_key:
+        return NoopTracer()
+    return _langfuse_tracer(
+        settings.langfuse_public_key, settings.langfuse_secret_key, settings.langfuse_base_url
+    )
+
+
+@lru_cache
+def _langfuse_tracer(public_key: str, secret_key: str, base_url: str) -> Tracer:
+    """One per process; the arguments are the cache key."""
+    try:
+        # Imported here so the SDK costs nothing while tracing is off.
+        from app.services.langfuse_tracer import LangfuseTracer
+
+        return LangfuseTracer(
+            get_settings().model_copy(
+                update={
+                    "langfuse_public_key": public_key,
+                    "langfuse_secret_key": secret_key,
+                    "langfuse_base_url": base_url,
+                }
+            )
+        )
+    except Exception as exc:
+        logger.warning("Tracing is off: Langfuse could not start (%s)", type(exc).__name__)
+        return NoopTracer()
+
+
+async def shutdown_tracing(settings: Settings) -> None:
+    """Send queued spans, without letting a slow Langfuse hold up the app's exit for long."""
+    shutdown = getattr(get_tracer(settings), "shutdown", None)
+    if shutdown is None:
+        return
+    try:
+        await asyncio.wait_for(asyncio.to_thread(shutdown), _SHUTDOWN_SECONDS)
+    except Exception as exc:
+        logger.warning("Tracing did not shut down cleanly: %s", type(exc).__name__)
 
 
 @contextmanager

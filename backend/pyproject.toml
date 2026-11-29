@@ -17,6 +17,7 @@ dependencies = [
     "fastapi[standard]>=0.115.0",
     "google-genai>=1.0.0",
     "langchain-text-splitters>=0.3.0",
+    "langfuse>=5.2,<6",
     "openai>=1.80.0",
     "pdfplumber>=0.11.0",
     "pgvector>=0.4.0",
