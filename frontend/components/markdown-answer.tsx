@@ -5,6 +5,7 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { CITATION_BLOCK_PATTERN, citedNumbers } from "@/lib/citations";
+import { webUrl } from "@/lib/safe-links";
 
 interface MarkdownAnswerProps {
   content: string;
@@ -128,15 +129,34 @@ export function MarkdownAnswer({
         {children}
       </blockquote>
     ),
-    a: ({ children, href }) => (
-      <a
-        href={href}
-        target="_blank"
-        rel="noreferrer"
-        className="font-medium text-primary underline underline-offset-2"
-      >
-        {children}
-      </a>
+    a: ({ children, href }) => {
+      const url = webUrl(href);
+      if (!url) {
+        return <span>{children}</span>;
+      }
+      return (
+        <>
+          <a
+            href={url.href}
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium text-primary underline underline-offset-2"
+          >
+            {children}
+          </a>
+          {/* The text can claim to be another site, so name the real one. */}
+          {children !== href && (
+            <span className="text-muted-foreground"> ({url.host})</span>
+          )}
+        </>
+      );
+    },
+    // Loading an image sends its URL to another server without a click, and a hostile
+    // document could have put private text in that URL.
+    img: ({ alt }) => (
+      <span className="text-muted-foreground">
+        [Image not shown{alt ? `: ${alt}` : ""}]
+      </span>
     ),
     code: ({ children }) => (
       <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.85em]">
