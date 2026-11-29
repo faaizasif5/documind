@@ -71,6 +71,8 @@ class Settings(BaseSettings):
     # Requests per minute that ingestion must leave free so chat queries never starve.
     embedding_query_reserve_rpm: int = 10
     embedding_max_retries: int = 5
+    # Searches one user may make per minute through POST /search.
+    search_rpm_per_user: int = Field(default=20, ge=1)
 
     # Durable ingestion worker (Postgres job queue).
     ingestion_worker_enabled: bool = True
