@@ -12,10 +12,11 @@ from app.api.routes import chat as chat_route
 from app.api.routes import search as search_route
 from app.core.auth import CurrentUser, get_current_user, get_reader
 from app.core.config import Settings, get_settings
-from app.db.session import get_db_session
+from app.db.session import get_session_factory
 from app.main import create_app
 from app.services.deadline import Deadline, stream_until
 from app.services.retrieval import RetrievedChunk
+from tests.doubles import fake_sessions
 
 
 async def _collect(events: AsyncIterator[str]) -> list[str]:
@@ -119,15 +120,12 @@ async def _post(path: str, body: dict[str, Any], **limits: float) -> httpx.Respo
     async def user() -> CurrentUser:
         return CurrentUser(id=uuid.uuid4())
 
-    async def db() -> AsyncIterator[None]:
-        yield None
-
     def settings() -> Settings:
         return get_settings().model_copy(update=limits)
 
     app.dependency_overrides[get_current_user] = user
     app.dependency_overrides[get_reader] = user
-    app.dependency_overrides[get_db_session] = db
+    app.dependency_overrides[get_session_factory] = fake_sessions()
     app.dependency_overrides[get_settings] = settings
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test/api/v1") as client:

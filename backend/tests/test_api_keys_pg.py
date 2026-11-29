@@ -1,6 +1,6 @@
 """API keys against real Postgres, through the HTTP routes.
 
-Skipped unless TEST_DATABASE_URL points at a disposable database (schema is recreated).
+Skipped unless TEST_DATABASE_URL points at a disposable database (each test gets its own).
 """
 
 import asyncio
@@ -13,13 +13,12 @@ from typing import Any
 import httpx
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import select, text, update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.auth import CurrentUser, get_current_user
-from app.db.base import Base
-from app.db.session import get_db_session
+from app.db.session import get_db_session, get_session_factory
 from app.main import create_app
 from app.models import ApiKey, Document, DocumentStatus
 from app.services.api_keys import (
@@ -45,13 +44,8 @@ Factory = async_sessionmaker[AsyncSession]
 
 
 @pytest.fixture
-async def factory() -> AsyncIterator[Factory]:
-    assert TEST_DATABASE_URL is not None
-    engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
-    async with engine.begin() as conn:
-        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-        await conn.run_sync(Base.metadata.drop_all)
-        await conn.run_sync(Base.metadata.create_all)
+async def factory(migrated_url: str) -> AsyncIterator[Factory]:
+    engine = create_async_engine(migrated_url, poolclass=NullPool)
     yield async_sessionmaker(engine, expire_on_commit=False)
     await engine.dispose()
 
@@ -64,6 +58,7 @@ def _app(factory: Factory, signed_in_as: uuid.UUID | None = None) -> FastAPI:
             yield session
 
     app.dependency_overrides[get_db_session] = _db
+    app.dependency_overrides[get_session_factory] = lambda: factory
     if signed_in_as is not None:
 
         async def _user() -> CurrentUser:

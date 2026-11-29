@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from app.api.routes import chat as chat_route
 from app.core.auth import CurrentUser, get_current_user
-from app.db.session import get_db_session
+from app.db.session import get_session_factory
 from app.main import create_app
 from app.schemas.chat import ChatRequest, ChatTurn
 from app.services.query_planning import (
@@ -25,6 +25,7 @@ from app.services.query_planning import (
     retrieval_queries,
 )
 from app.services.retrieval import RetrievedChunk, merge_round_robin
+from tests.doubles import fake_sessions
 
 HISTORY = [
     ChatTurn(role="user", content="What are the CSF 2.0 Functions?"),
@@ -157,13 +158,10 @@ def test_round_robin_with_one_list_is_unchanged() -> None:
 def _authenticated_app() -> FastAPI:
     app = create_app()
 
-    async def _db() -> AsyncIterator[None]:
-        yield None
-
     async def _user() -> CurrentUser:
         return CurrentUser(id=uuid.uuid4())
 
-    app.dependency_overrides[get_db_session] = _db
+    app.dependency_overrides[get_session_factory] = fake_sessions()
     app.dependency_overrides[get_current_user] = _user
     return app
 

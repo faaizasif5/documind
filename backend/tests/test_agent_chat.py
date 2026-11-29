@@ -10,12 +10,13 @@ from fastapi.testclient import TestClient
 
 from app.api.routes import chat as chat_route
 from app.core.auth import CurrentUser, get_current_user
-from app.db.session import get_db_session, get_session_factory
+from app.db.session import get_session_factory
 from app.main import create_app
 from app.services.agent import FALLBACK_STEP, stream_agent_chat
 from app.services.agent_tools import AGENT_TOOLS, ToolResult
 from app.services.providers.base import AgentMessage, ToolCall, ToolCompletion, ToolSpec
 from app.services.retrieval import RetrievedChunk
+from tests.doubles import fake_sessions
 
 DOC = uuid.uuid4()
 
@@ -72,14 +73,6 @@ class _Embedder:
         return [0.1]
 
 
-class _NoSession:
-    async def __aenter__(self) -> None:
-        return None
-
-    async def __aexit__(self, *_exc: object) -> None:
-        return None
-
-
 SEARCH = ToolCall(
     id="c1", name="search_documents", arguments={"query": "x"}, raw_arguments='{"query":"x"}'
 )
@@ -89,14 +82,10 @@ DONE = ToolCompletion(text="DONE")
 def _app() -> FastAPI:
     app = create_app()
 
-    async def _db() -> AsyncIterator[None]:
-        yield None
-
     async def _user() -> CurrentUser:
         return CurrentUser(id=uuid.uuid4())
 
-    app.dependency_overrides[get_db_session] = _db
-    app.dependency_overrides[get_session_factory] = lambda: _NoSession
+    app.dependency_overrides[get_session_factory] = fake_sessions()
     app.dependency_overrides[get_current_user] = _user
     return app
 

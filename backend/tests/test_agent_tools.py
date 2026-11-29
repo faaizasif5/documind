@@ -23,7 +23,7 @@ class _NoEmbedder:
 
 
 def _toolbox() -> AgentToolbox:
-    return AgentToolbox(_NoDatabase(), _NoEmbedder(), uuid.uuid4())  # type: ignore[arg-type]
+    return AgentToolbox(_NoDatabase(), _NoEmbedder(), uuid.uuid4())
 
 
 async def test_unparseable_arguments_are_reported_to_the_model() -> None:

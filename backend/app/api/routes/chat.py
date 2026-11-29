@@ -7,12 +7,12 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.api.deps import UserSessions
 from app.core.auth import CurrentUserDep
 from app.core.config import Settings, get_settings
 from app.core.exceptions import ProviderError
-from app.db.session import get_db_session, get_session_factory
+from app.db.user_scope import SessionOpener
 from app.models import Document
 from app.schemas.chat import ChatRequest
 from app.schemas.errors import ErrorResponse
@@ -48,8 +48,6 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
-DbSession = Annotated[AsyncSession, Depends(get_db_session)]
-SessionFactory = Annotated[async_sessionmaker[AsyncSession], Depends(get_session_factory)]
 AppSettings = Annotated[Settings, Depends(get_settings)]
 TracerDep = Annotated[Tracer, Depends(get_tracer)]
 
@@ -70,12 +68,13 @@ _CHAT_ERRORS: dict[int | str, dict[str, type[ErrorResponse]]] = {
 
 
 async def _require_owned_document(
-    session: AsyncSession,
+    sessions: SessionOpener,
     document_id: uuid.UUID,
     user_id: uuid.UUID,
 ) -> Document:
     """Load ``document_id`` if it belongs to ``user_id``; otherwise 404 (not 403)."""
-    document = await session.get(Document, document_id)
+    async with sessions() as session:
+        document = await session.get(Document, document_id)
     if document is None or document.user_id != user_id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -87,8 +86,7 @@ async def _require_owned_document(
 @router.post("", responses=_CHAT_ERRORS)
 async def chat(
     payload: ChatRequest,
-    session: DbSession,
-    session_factory: SessionFactory,
+    sessions: UserSessions,
     settings: AppSettings,
     user: CurrentUserDep,
     tracer: TracerDep,
@@ -101,7 +99,7 @@ async def chat(
         one_document=payload.document_id is not None,
     )
     try:
-        return await _answer(payload, session, session_factory, settings, user.id, trace, started)
+        return await _answer(payload, sessions, settings, user.id, trace, started)
     except Exception:
         trace.end("error")
         raise
@@ -112,8 +110,7 @@ async def chat(
 
 async def _answer(
     payload: ChatRequest,
-    session: AsyncSession,
-    session_factory: async_sessionmaker[AsyncSession],
+    sessions: SessionOpener,
     settings: Settings,
     user_id: uuid.UUID,
     trace: Trace,
@@ -123,7 +120,7 @@ async def _answer(
     limit = asyncio.timeout_at(deadline.at)
     try:
         async with limit:
-            events = await _prepare(payload, session, session_factory, settings, user_id, trace)
+            events = await _prepare(payload, sessions, settings, user_id, trace)
     except TimeoutError as exc:
         if not limit.expired():
             raise
@@ -149,8 +146,7 @@ async def _answer(
 
 async def _prepare(
     payload: ChatRequest,
-    session: AsyncSession,
-    session_factory: async_sessionmaker[AsyncSession],
+    sessions: SessionOpener,
     settings: Settings,
     user_id: uuid.UUID,
     trace: Trace,
@@ -158,7 +154,7 @@ async def _prepare(
     """The work before the stream starts; returns the events to stream."""
     # Optional document scope: reject cross-user IDs before any embedding work.
     if payload.document_id is not None:
-        await _require_owned_document(session, payload.document_id, user_id)
+        await _require_owned_document(sessions, payload.document_id, user_id)
 
     try:
         completion_provider = get_completion_provider(settings)
@@ -195,7 +191,7 @@ async def _prepare(
         return _agent_events(
             payload,
             settings,
-            session_factory,
+            sessions,
             user_id,
             answerer,
             embedding_provider,
@@ -204,9 +200,9 @@ async def _prepare(
             trace,
         )
 
-    # DB + embedding work happens here (request scope) before streaming starts,
+    # DB + embedding work happens here, before streaming starts,
     # so provider failures surface as a proper 502 rather than a broken stream.
-    chunks = await _search(session, embedding_provider, searched, payload, user_id, trace)
+    chunks = await _search(sessions, embedding_provider, searched, payload, user_id, trace)
 
     return stream_chat_response(
         answerer,
@@ -220,7 +216,7 @@ async def _prepare(
 def _agent_events(
     payload: ChatRequest,
     settings: Settings,
-    session_factory: async_sessionmaker[AsyncSession],
+    sessions: SessionOpener,
     user_id: uuid.UUID,
     completion_provider: CompletionProvider,
     embedding_provider: EmbeddingProvider,
@@ -229,13 +225,12 @@ def _agent_events(
     trace: Trace,
 ) -> AsyncIterator[str]:
     async def fallback_search() -> list[RetrievedChunk]:
-        async with session_factory() as session:
-            trace.update(agent_fallback=True)
-            return await _search(
-                session, embedding_provider, fallback_queries, payload, user_id, trace
-            )
+        trace.update(agent_fallback=True)
+        return await _search(
+            sessions, embedding_provider, fallback_queries, payload, user_id, trace
+        )
 
-    toolbox = AgentToolbox(session_factory, embedding_provider, user_id, payload.document_id)
+    toolbox = AgentToolbox(sessions, embedding_provider, user_id, payload.document_id)
     return stream_agent_chat(
         tool_provider=tool_provider,
         completion_provider=completion_provider,
@@ -250,7 +245,7 @@ def _agent_events(
 
 
 async def _search(
-    session: AsyncSession,
+    sessions: SessionOpener,
     embedding_provider: EmbeddingProvider,
     queries: list[str],
     payload: ChatRequest,
@@ -262,12 +257,17 @@ async def _search(
     except Exception as exc:
         raise ProviderError("Failed to embed the question") from exc
     with traced(trace, "retrieve", "retrieval") as span:
-        result_lists = [
-            await retrieve_chunks(
-                session, embedding, payload.top_k, user_id=user_id, document_id=payload.document_id
-            )
-            for embedding in embeddings
-        ]
+        async with sessions() as session:
+            result_lists = [
+                await retrieve_chunks(
+                    session,
+                    embedding,
+                    payload.top_k,
+                    user_id=user_id,
+                    document_id=payload.document_id,
+                )
+                for embedding in embeddings
+            ]
         chunks = merge_round_robin(result_lists, payload.top_k)
         span.update(queries=len(queries), chunks=len(chunks))
     return chunks
