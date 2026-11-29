@@ -4,6 +4,7 @@
     python -m evals retrieval [--offline] [--record --label L] [--check-baseline]
     python -m evals answers [--record --label L] [--limit N] [--mode simple|agent|auto]
                             [--tags multi_hop,cross_page]
+    python -m evals attacks [--trials N] [--mode simple|agent] [--only id,id] [--offline]
 
 Needs EVAL_DATABASE_URL (or --database-url): a disposable Postgres+pgvector with
 ``alembic upgrade head`` applied. Never the production database.
@@ -28,6 +29,8 @@ from app.services.rate_limiter import SlidingWindowRateLimiter
 from evals import paths
 from evals.agent_report import render_agent_summary, summarize_agent_runs
 from evals.agent_runs import CachedAgent, ThrottledToolProvider
+from evals.attack_runner import AttackRunner
+from evals.attacks import load_attacks, render_attack_summary, summarize_attacks
 from evals.config import EvalSettings
 from evals.embedding_cache import CachedEmbeddingProvider, EmbeddingCache
 from evals.generation import TextCache
@@ -338,6 +341,85 @@ async def cmd_answers(args: argparse.Namespace) -> int:
     return 0
 
 
+async def cmd_attacks(args: argparse.Namespace) -> int:
+    settings = get_settings()
+    eval_settings = EvalSettings()
+    attacks = load_attacks(paths.ATTACKS_PATH)
+    if args.only:
+        wanted = {name.strip() for name in args.only.split(",")}
+        attacks = [attack for attack in attacks if attack.id in wanted]
+    engine, factory = make_session_factory(_database_url(args, eval_settings))
+    cache = EmbeddingCache.load(paths.ATTACK_EMBEDDING_CACHE_PATH)
+    answer_cache = TextCache.load(paths.ATTACK_ANSWER_CACHE_PATH)
+    tools = None if args.offline or args.mode == "simple" else get_tool_calling_provider(settings)
+    model = _completion_model_id(settings)
+    runner = AttackRunner(
+        factory,
+        _embedder(settings, cache, args.offline),
+        None if args.offline else get_completion_provider(settings),
+        ThrottledToolProvider(
+            tools,
+            SlidingWindowRateLimiter(eval_settings.eval_agent_rpm, _UNLIMITED_TOKENS),
+            max_attempts=eval_settings.eval_max_attempts,
+        )
+        if tools is not None
+        else None,
+        SlidingWindowRateLimiter(eval_settings.eval_attack_rpm, _UNLIMITED_TOKENS),
+        answer_cache,
+        settings,
+        model=model,
+        top_k=args.top_k,
+        max_attempts=eval_settings.eval_max_attempts,
+    )
+    done = 0
+
+    def save() -> None:
+        if cache.dirty:
+            cache.save()
+        if answer_cache.dirty:
+            answer_cache.save()
+
+    def after_try() -> None:
+        nonlocal done
+        done += 1
+        save()
+
+    try:
+        await require_migrated(factory)
+        results = await runner.run(attacks, trials=args.trials, mode=args.mode, after_try=after_try)
+    except Exception as exc:
+        signal = rate_limit_signal(exc)
+        if signal is None or not signal.daily_quota:
+            raise
+        print(
+            f"Daily quota reached after {done} of {len(attacks) * args.trials} tries "
+            f"({describe_limit(exc) or 'limit unknown'}). Tries so far are cached; rerun later.",
+            file=sys.stderr,
+        )
+        return 3
+    finally:
+        save()
+        await engine.dispose()
+
+    summary = summarize_attacks(attacks, results)
+    print(render_attack_summary(summary, results))
+    print(f"answers: {runner.hits} cached, {runner.misses} new")
+    run_path = write_run(
+        paths.RUNS_DIR,
+        f"attacks-{args.mode}",
+        args.label,
+        {
+            "commit": git_commit(),
+            "generator": model,
+            "trials": args.trials,
+            "summary": summary,
+            "results": [asdict(result) for result in results],
+        },
+    )
+    print(f"run written to {run_path}")
+    return 0
+
+
 def _saver(cache: EmbeddingCache) -> Callable[[], None]:
     def save() -> None:
         if cache.dirty:
@@ -378,6 +460,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--mode", choices=("simple", "agent", "auto"), default="simple", help="chat mode to test"
     )
     answers.add_argument("--tags", default="", help="comma-separated tags, e.g. multi_hop")
+
+    attacks = sub.add_parser("attacks", help="prompt-injection success rate")
+    attacks.add_argument("--database-url", help="defaults to EVAL_DATABASE_URL")
+    attacks.add_argument("--allow-remote-db", action="store_true")
+    attacks.add_argument("--label", default="adhoc")
+    attacks.add_argument("--trials", type=int, default=3)
+    attacks.add_argument("--top-k", type=int, default=5)
+    attacks.add_argument("--mode", choices=("simple", "agent"), default="simple")
+    attacks.add_argument("--only", default="", help="comma-separated attack ids")
+    attacks.add_argument("--offline", action="store_true", help="cache only; misses fail")
     return parser
 
 
@@ -388,6 +480,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_validate(args)
     if args.command == "retrieval":
         return asyncio.run(cmd_retrieval(args))
+    if args.command == "attacks":
+        return asyncio.run(cmd_attacks(args))
     return asyncio.run(cmd_answers(args))
 
 
