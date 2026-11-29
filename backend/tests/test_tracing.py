@@ -386,4 +386,4 @@ def test_noop_tracer_accepts_everything() -> None:
 
 
 def test_tracing_is_off_by_default() -> None:
-    assert isinstance(get_tracer(), NoopTracer)
+    assert isinstance(get_tracer(get_settings()), NoopTracer)

@@ -62,6 +62,12 @@ class Settings(BaseSettings):
     agent_token_budget: int = 4_000
     agent_max_evidence_chunks: int = 6
 
+    # Tracing (Langfuse). Off unless both keys are set. Metadata only: no questions,
+    # answers, filenames or document text.
+    langfuse_public_key: str | None = None
+    langfuse_secret_key: str | None = None
+    langfuse_base_url: str = "https://cloud.langfuse.com"
+
     embedding_dim: int = 1536
     # Chunks per embed call. Smaller batches give finer progress and smaller resume gaps;
     # they don't cost extra quota because Gemini counts every text as one request.
