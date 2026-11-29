@@ -92,6 +92,25 @@ jobs:
       - if: hashFiles('backend/evals/baseline.json') != ''
         run: python -m evals retrieval --offline --check-baseline --label ci
 
+  mcp-server:
+    name: MCP server lint, types, tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mcp_server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: backend/.python-version
+          cache: pip
+          cache-dependency-path: mcp_server/pyproject.toml
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy .
+      - run: pytest -q
+
   frontend:
     name: Frontend typecheck, lint, build
     runs-on: ubuntu-latest
