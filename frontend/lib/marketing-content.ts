@@ -113,8 +113,8 @@ export const MARKETING_FEATURES: readonly MarketingFeature[] = [
 
 export const MARKETING_STATS: readonly MarketingStat[] = [
   { value: "Top-5", label: "chunks retrieved per question" },
-  { value: "< 2s", label: "to first streamed token" },
-  { value: "100%", label: "answers with citations" },
+  { value: "~2s", label: "typical time to first word" },
+  { value: "Page-level", label: "citations you can check" },
 ];
 
 export const MARKETING_FAQS: readonly MarketingFaq[] = [
