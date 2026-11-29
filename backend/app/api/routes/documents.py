@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.auth import CurrentUserDep
+from app.core.auth import CurrentUserDep, ReaderDep
 from app.core.config import Settings, get_settings
 from app.db.session import get_db_session
 from app.models import Document, DocumentStatus
@@ -105,7 +105,7 @@ async def upload_document(
     response_model=list[DocumentResponse],
     responses=_AUTH_ERROR,
 )
-async def list_documents(session: DbSession, user: CurrentUserDep) -> Sequence[Document]:
+async def list_documents(session: DbSession, user: ReaderDep) -> Sequence[Document]:
     result = await session.execute(
         select(Document).where(Document.user_id == user.id).order_by(Document.created_at.desc())
     )
