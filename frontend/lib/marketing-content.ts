@@ -113,7 +113,7 @@ export const MARKETING_FEATURES: readonly MarketingFeature[] = [
 
 export const MARKETING_STATS: readonly MarketingStat[] = [
   { value: "Top-5", label: "chunks retrieved per question" },
-  { value: "~2s", label: "typical time to first word" },
+  { value: "Streaming", label: "answers as they're written" },
   { value: "Page-level", label: "citations you can check" },
 ];
 
@@ -178,7 +178,7 @@ export const WORKFLOW_STEPS: readonly WorkflowStep[] = [
     icon: UploadCloud,
     title: "Upload a PDF",
     description:
-      "Drop in the handbook, contract, or policy you need answers from. The file is read in memory — never archived.",
+      "Drop in the handbook, contract, or policy you need answers from. The file is kept only while it's processed, then deleted.",
     details: [
       { icon: FileText, label: "Product handbook.pdf", meta: "2.4 MB · 48 pages" },
       { icon: Search, label: "Extracting text", meta: "page by page" },
@@ -190,7 +190,7 @@ export const WORKFLOW_STEPS: readonly WorkflowStep[] = [
     description:
       "Text is chunked, embedded, and indexed. The original PDF is discarded; only passages and vectors remain.",
     details: [
-      { icon: Layers, label: "184 chunks created", meta: "1,000 chars · 150 overlap" },
+      { icon: Layers, label: "184 chunks created", meta: "512 tokens · 50 overlap" },
       { icon: Sparkles, label: "Embeddings stored", meta: "pgvector index" },
     ],
   },

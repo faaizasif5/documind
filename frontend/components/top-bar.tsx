@@ -17,7 +17,7 @@ interface TopBarProps {
 
 export function TopBar({ view, onSelectView, onOpenSheet }: TopBarProps) {
   return (
-    <header className="z-20 flex h-14 shrink-0 items-center gap-3 border-b bg-background/80 px-4 backdrop-blur-xl sm:px-6">
+    <header className="z-20 flex h-14 shrink-0 items-center gap-1.5 border-b bg-background/80 px-2 backdrop-blur-xl sm:gap-3 sm:px-6">
       <Button
         variant="ghost"
         size="icon"
@@ -30,7 +30,7 @@ export function TopBar({ view, onSelectView, onOpenSheet }: TopBarProps) {
 
       <ViewTabs view={view} onSelectView={onSelectView} />
 
-      <div className="ml-auto flex shrink-0 items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
         <HealthBadge />
         <ThemeToggle />
         <UserMenu />
