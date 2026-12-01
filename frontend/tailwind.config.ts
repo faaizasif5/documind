@@ -49,6 +49,12 @@ const config: Config = {
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
       },
+      textColor: {
+        primary: {
+          DEFAULT: "hsl(var(--primary-text))",
+          foreground: "hsl(var(--primary-foreground))",
+        },
+      },
       keyframes: {
         "fade-up": {
           from: { opacity: "0", transform: "translateY(1.25rem)" },

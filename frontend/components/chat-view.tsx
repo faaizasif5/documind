@@ -167,6 +167,7 @@ export function ChatView() {
         <div className="mx-auto max-w-4xl">
           <div className="rounded-2xl border bg-card p-2 shadow-sm focus-within:ring-1 focus-within:ring-ring">
             <Textarea
+              aria-label="Your question"
               value={question}
               onChange={(event) => setQuestion(event.target.value)}
               onKeyDown={(event) => {

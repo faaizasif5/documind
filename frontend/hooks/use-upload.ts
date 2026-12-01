@@ -42,6 +42,7 @@ export function useUpload({ enableDrag = false }: { enableDrag?: boolean } = {})
 
   return {
     ...dropzone,
+    getInputProps: () => dropzone.getInputProps({ "aria-label": "PDF file" }),
     isPending: upload.isPending,
     progress: upload.progress,
     maxBytes: MAX_BYTES,
