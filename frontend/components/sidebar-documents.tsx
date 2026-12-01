@@ -1,8 +1,9 @@
 "use client";
 
 import { Loader2, MoreVertical, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { useState } from "react";
 
+import { DeleteDocumentDialog } from "@/components/delete-document-dialog";
 import { DocumentIcon } from "@/components/document-icon";
 import {
   DropdownMenu,
@@ -10,8 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useDeleteDocument, useDocuments } from "@/hooks/use-documents";
-import { ApiError } from "@/lib/api";
+import { useDocuments } from "@/hooks/use-documents";
 import { failureReason } from "@/lib/document-status";
 import type { DocumentResponse, DocumentStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -23,13 +23,13 @@ const STATUS_LABEL: Record<DocumentStatus, string> = {
 };
 
 const STATUS_COLOR: Record<DocumentStatus, string> = {
-  ready: "text-emerald-600 dark:text-emerald-400",
-  processing: "text-amber-600 dark:text-amber-400",
-  failed: "text-red-600 dark:text-red-400",
+  ready: "text-emerald-700 dark:text-emerald-400",
+  processing: "text-amber-700 dark:text-amber-400",
+  failed: "text-red-700 dark:text-red-400",
 };
 
 function DocumentCard({ document }: { document: DocumentResponse }) {
-  const remove = useDeleteDocument();
+  const [confirming, setConfirming] = useState(false);
 
   return (
     <div className="group flex items-center gap-3 rounded-xl border border-transparent p-2.5 transition-colors hover:border-border hover:bg-accent/40">
@@ -65,31 +65,26 @@ function DocumentCard({ document }: { document: DocumentResponse }) {
           <button
             type="button"
             aria-label={`Actions for ${document.filename}`}
-            className="rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-accent group-hover:opacity-100 focus-visible:opacity-100"
+            className="rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-accent group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100"
           >
-            {remove.isPending ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <MoreVertical className="size-4" />
-            )}
+            <MoreVertical className="size-4" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem
             className="text-destructive focus:text-destructive"
-            onClick={() =>
-              remove.mutate(document.id, {
-                onSuccess: () => toast.success(`Deleted "${document.filename}"`),
-                onError: (error) =>
-                  toast.error(error instanceof ApiError ? error.message : "Delete failed"),
-              })
-            }
+            onSelect={() => setConfirming(true)}
           >
             <Trash2 className="mr-2 size-4" />
             Delete
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <DeleteDocumentDialog
+        document={document}
+        open={confirming}
+        onOpenChange={setConfirming}
+      />
     </div>
   );
 }

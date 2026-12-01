@@ -82,7 +82,7 @@ export function ChatEmptyState({ onPickPrompt }: ChatEmptyStateProps) {
 
         {!hasDocuments && (
           <div
-            {...getRootProps()}
+            {...getRootProps({ role: "button", "aria-label": "Upload a PDF" })}
             className={cn(
               "mt-7 cursor-pointer rounded-2xl border-2 border-dashed p-8 transition-colors",
               isDragActive

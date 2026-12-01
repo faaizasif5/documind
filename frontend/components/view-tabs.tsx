@@ -29,7 +29,7 @@ export function ViewTabs({ view, onSelectView }: ViewTabsProps) {
               "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
               active
                 ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
+                : "text-foreground/70 hover:text-foreground",
             )}
           >
             <item.icon className="size-3.5" />
