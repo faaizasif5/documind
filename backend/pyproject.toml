@@ -10,7 +10,8 @@ name = "documind-backend"
 version = "0.1.0"
 description = "FastAPI backend for a RAG document Q&A application."
 readme = "README.md"
-requires-python = ">=3.12"
+# Render builds with Poetry, which rejects langfuse (<4.0) without the upper bound.
+requires-python = ">=3.12,<4.0"
 dependencies = [
     "alembic>=1.16.0",
     "asyncpg>=0.30.0",
@@ -70,5 +71,7 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+# A parametrized guard with nothing to check must fail, not skip.
+empty_parameter_set_mark = "fail_at_collect"
 # evals/ is not an installed package; tests import it from the backend root.
 pythonpath = ["."]

@@ -1,5 +1,7 @@
 """Requests use sessions limited to their user, and never hold one open across an AI call."""
 
+import importlib
+import pkgutil
 import uuid
 from collections.abc import AsyncIterator, Iterator
 from typing import Any
@@ -9,6 +11,7 @@ import pytest
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
 
+from app.api import routes as routes_package
 from app.api.routes import chat as chat_route
 from app.core.auth import CurrentUser, get_current_user, get_reader
 from app.db.session import get_db_session, get_session_factory
@@ -30,7 +33,17 @@ def _unscoped_parents(dependant: Dependant) -> Iterator[Any]:
 
 
 def _routes() -> list[APIRoute]:
-    return [route for route in create_app().routes if isinstance(route, APIRoute)]
+    # Not app.routes: newer FastAPI nests included routers there instead of listing their routes.
+    modules = [
+        importlib.import_module(f"{routes_package.__name__}.{module.name}")
+        for module in pkgutil.iter_modules(routes_package.__path__)
+    ]
+    return [r for module in modules for r in module.router.routes if isinstance(r, APIRoute)]
+
+
+def test_the_scope_check_sees_every_route() -> None:
+    served = [method for path in create_app().openapi()["paths"].values() for method in path]
+    assert len(_routes()) == len(served) > 0
 
 
 @pytest.mark.parametrize("route", _routes(), ids=lambda r: f"{sorted(r.methods)[0]} {r.path}")
