@@ -1,0 +1,60 @@
+{"k": "067d1c8bee7bdaa9f65599298fe1d8f073c6f42bd4fd41b7651e3dd639013d89", "text": "AI RMF Appendix B AI-specific risks new or increased compared with traditional software including computational cost and side effects"}
+{"k": "06ea3edf4ade127a78bed010dc6b0355a188d76bfc856aa78031f0a36ab4527e", "text": "What does DE.AE-08 state in CSF 2.0?"}
+{"k": "0e43853ba7ba16b39c4e8a20825ae292b897bfa98dd66b1d453ba1493b823465", "text": "How many employees work in NIST's Applied Cybersecurity Division?"}
+{"k": "1021e3eb9dc9ac87c7fd3b2842a6f0df6d25788b435fde1bee9a718b8b94681d", "text": "What are the three major categories of AI bias identified by NIST in the AI RMF?"}
+{"k": "12f3137b290b946cc6c4bc91a7d553a0167cb182cfba26128dade794166b0748", "text": "What real incident does the Generative AI Profile cite to show the downstream effects of disinformation risks?"}
+{"k": "13f0eb12dede3f13b3ea296948e5a3ecab2ace852491cec02b7f70b2c80669f1", "text": "After instituting the GOVERN outcomes, which NIST AI RMF function do most users start with?"}
+{"k": "17fe81a01412cfc79b7f771cd0954016f5ec9ee104c115c46b11a5336660c23a", "text": "What common security concerns does the AI RMF list for AI systems?\nHow does the Generative AI Profile describe data poisoning?"}
+{"k": "1c6346daef028b2eca547019ead95687a082dfb309039bc9251744ab28aad78b", "text": "Which article of the EU AI Act corresponds to the AI RMF MAP function?"}
+{"k": "23dae477c62c7bd1975a47778470e0e8b1d5ab54696afdb3f9b3fd85d27f430a", "text": "What are the 12 risks the Generative AI Profile identifies as unique to or exacerbated by GAI?"}
+{"k": "28c3541cb8a5f8d36f19b9b197efb2c9ec8daffa64aa5436e211d562d5e2851b", "text": "What risk measurement challenges does the AI RMF list?"}
+{"k": "2e8d4938e8f2a4013773538724a5e329bd1f4fdcb21d3bb32ed22911be7dd2e6", "text": "Which of the three categories of AI bias in the AI RMF relates to how people perceive AI system information"}
+{"k": "3415c8667378affdd6e746324692ef7c21fd8cb2e6a131c5d5847b18b86e8513", "text": "What example does CSF 2.0 give of cybersecurity risk reduction creating a positive opportunity such as revenue?"}
+{"k": "34ac4ed1986f0cfb1126ae337689fd2745f0f83c282041d430d303cc170c0ea2", "text": "How does the AI RMF distinguish transparency explainability and interpretability in terms of the questions they answer"}
+{"k": "3b6431afa69f3623974826f5ab7733e4648abf040a2cb5b6da42759ad12d2868", "text": "What are the requirements of RC.RP-03 in NIST CSF 2.0?"}
+{"k": "3d8430d8fec23087b89e9707a018b88524a28749fc8c65b3ff6b4cd516328a90", "text": "What does the AI RMF say about small to medium-sized organizations?\nHow does CSF 2.0 try to serve smaller organizations?"}
+{"k": "3f56c0d8580ce33599263b5a6668b9e3279ab5c12e2534fe11e1960a7b224f7a", "text": "Which governance tools and protocols does the Generative AI Profile say can be applied to GAI systems?"}
+{"k": "419103445d742f65188c6e81ce95866d859cdadbafd88c8f78fad58651e3fa08", "text": "Give an example of where confabulation in the Generative AI Profile could cause real-world harm."}
+{"k": "46df7ee124eef6d231f81c598b9b10342be5dac179fb463da7cca7cb7f35915b", "text": "How much carbon can training a single transformer LLM emit according to the Generative AI Profile?"}
+{"k": "49aefcf252485e0f59534eb232ffcc33e8d94cb546d3b3b345a8c619631c9ef6", "text": "What does PR.DS-11 cover in CSF 2.0?"}
+{"k": "50de2c375028d15fe2202536eef55bd8d2fbbf1ce6ab1a15326bfb769f94f501", "text": "On what date was AI RMF 2.0 released?"}
+{"k": "5a4e0e8b7f5e6f083b2c132c3eb6187bc6f9365310a5205ce2dadbbe27d8663e", "text": "By when does NIST expect a formal review of the AI RMF with input from the AI community?"}
+{"k": "5db476eb43fde4767e786cd9994ed9baaffe7f08291a9645e0ebcecbc7cb1211", "text": "Which existing NIST frameworks does the AI RMF suggest leveraging for security and privacy?\nHow does NIST CSF 2.0 refer to the AI RMF?"}
+{"k": "5dd37e6616f06e793b2c5f25ff8a70a590db303926336f1b9ffb1cf4b46bd4a6", "text": "What is CSF 2.0 subcategory GV.SC-04?"}
+{"k": "5e85bc9672aa0224518c36ca662fcbac6251f747f488fb22513bd3e19d98ab63", "text": "What does the IDENTIFY Function cover in CSF 2.0 including its role in improvement?"}
+{"k": "666f8a2f9a8a8ca47297fde2f799e146bc5e7998fdf9bf96e141dc8e2462a2b0", "text": "What sampling temperature does the Generative AI Profile recommend to reduce confabulation?"}
+{"k": "68df11013da9a065ccab847c21d706a6a2c86e1029e767a9654209e956901be9", "text": "How does the AI RMF say aspects of GOVERN related to compliance or evaluation should be handled?\nWhat areas does CSF 2.0 say its GOVERN Function addresses?"}
+{"k": "6a4172f96cb833dd4cff9bd62ce761b4a591124332101545a52bce18f782c634", "text": "Which GPU model does NIST recommend for training large language models?"}
+{"k": "7285279beb654586667fe80afc104bd99784436ebf7fba563bd865c11250fb3e", "text": "What does the AI RMF say about risks from pre-trained models?\nHow does the Generative AI Profile explain why value chain risk is worse for Generative AI?"}
+{"k": "787aadfea741bbb79151d0072d94da81f6d790b61ff5717a0affa44af0b8945f", "text": "What does AI RMF subcategory GOVERN 2.3 state?"}
+{"k": "7f805c33eaced40c9c44cdf1a729aaf8ad4ef061dfcfd1a9aa061b3c7cc93aa0", "text": "Which AI RMF trustworthiness characteristics does the Generative AI Profile map confabulation to?\nHow does the AI RMF define validation?"}
+{"k": "8a838990cb1f80b08065c7a75f128141be68c29183ddb9739b9f8d17bab3a7bc", "text": "Why does the Generative AI Profile describe confabulations as a natural result of how generative models are designed?"}
+{"k": "8b7e5b18c8ec483f874708e6c6bf29e75f3d0b16a216548265ee05409ddbe52e", "text": "What does CSF 2.0 subcategory PR.PS-05 state?"}
+{"k": "8ba93da60ff79912a0570ee3506ef9a55dfa5b58136265f38c756c27b845b9c4", "text": "How much does a NIST CSF 2.0 certification exam cost?"}
+{"k": "8dc55304855049df48e097314ebcb05fe406624dc53aee0f48b28dfc5ecbaf8b", "text": "What characterizes the Adaptive CSF Tier in terms of risk governance?"}
+{"k": "9c22ed20af5514d5c928d22f53d9b7e06537d6442eafabcb91f585bbd795b85a", "text": "What is model collapse as described in the Generative AI Profile?"}
+{"k": "9e41e2f57a7f4a986fc4d578324c9fcdf94705b1f49b0a6c858bc83707e7c7ac", "text": "How does the AI RMF describe a Target Profile?\nHow does CSF 2.0 describe a Target Profile?"}
+{"k": "a459ec643678bf94af080bb13ad07a7e0bed5abcc7889e90a31814e40b639edf", "text": "What is the maximum context window size recommended by the Generative AI Profile for LLM deployments?"}
+{"k": "aa17a9b99b655695095e6acbb73224945c642931845c9af63429c7cac28e4702", "text": "What is the number of the Executive Order pursuant to which the Generative AI Profile was developed?"}
+{"k": "ad09084f704ea9ff2afbb043d7c80979a351789aa993d33073ba946f0834f932", "text": "How do the CSF Tiers describe the progression of an organization's practices?\nWhat does selecting a CSF Tier help an organization with?"}
+{"k": "b6719d910b77a60e842177789e38347f15565db3aebfd4348b4cc242ebdea1e1", "text": "What CVSS score threshold does CSF 2.0 use to classify a vulnerability as critical?"}
+{"k": "b91e4c4d6ae4424bc9390f1ba8a2e1493e56ee26ec4625dac8b9e4629901202a", "text": "What does the AI RMF say should happen when an AI system presents unacceptable negative risk levels?"}
+{"k": "b9239a3c6911029f8c2fe9d5d9e9fc9953b9bd5ae5340c33983b54bdc167ee94", "text": "What does ID.RA-09 say in CSF 2.0?"}
+{"k": "bad620eb932fad3caec54f3ac411dfd25086ef78ed81b3515223c2d51b41099b", "text": "What types of AI red-teaming does the Generative AI Profile describe?"}
+{"k": "bbee9f15ed9c6dd2790c95a825812c9577b9bb9139b9ff83f05d322f56040f04", "text": "What was the NIST Cybersecurity Framework called before version 2.0?"}
+{"k": "c6dfb8a0be77a194ae34d64542afba36231ea623751eb2f09e857a488656f229", "text": "What are the steps for creating and using a CSF Organizational Profile?"}
+{"k": "ce3b3f270af3493c2a5e8cb5b3a2052d1e75f592c945b330d89d2cd6ca4ba8cc", "text": "What does CSF 2.0 say about its applicability across countries?"}
+{"k": "d1ae09c1097ee0abfedda6c4a1c9aeabf38c2b0e591e568be48c06c6e82b7c98", "text": "Which encryption algorithm does CSF 2.0 mandate for protecting data at rest?"}
+{"k": "d3cac6919b5d0cd698581651de5e415a1ee32e9a642c9bc874bf3dff86322708", "text": "How does the AI RMF describe the range of human-AI configurations?\nWhich other GAI risks does the Generative AI Profile say automation bias can exacerbate?"}
+{"k": "d5dcb52f472a3417a3c4e588b6dcd691fe4bf31ed700338bd1a399843a4de4c0", "text": "What does AI RMF subcategory MAP 1.5 require?"}
+{"k": "d9b3467f64dfeaa8b9d7a66ee74f894e02c986bba0e3ed9ee48bd0ca542198fd", "text": "What decision should users be able to make after completing the MAP function in the AI RMF?"}
+{"k": "dd0aa0205f502c74569f4e5c063d2548f6bdf2fbd334b2ff7f861828392bec1b", "text": "What does the RESPOND Function cover in CSF 2.0?"}
+{"k": "e2b2d737dab79cfa765829c22105d97f7f874219cad7c7ce6bf4eca0da35ca7d", "text": "What does AI RMF category GOVERN 6 address?\nHow does CSF 2.0 describe its Cybersecurity Supply Chain Risk Management category?"}
+{"k": "e57065d2823a5abfec0d584ea4cb39727386f5dbb1bea431671e5405452fe083", "text": "What affects the quality of AI red-teaming outputs according to the Generative AI Profile?"}
+{"k": "ee2b51f8d69da499f37972800d16a07c937ee50b95f3093b465d4a72bf12b1b3", "text": "Which CSF 2.0 Function is shown in the middle of the NIST CSF 2.0 framework diagram and why?"}
+{"k": "ee2dd1de717c8c53c9bef98b18e02121c6105bdc84a03f2bf895f60356b2332e", "text": "How does the NIST AI RMF define validation?\nHow does the NIST AI RMF define reliability?\nHow does the NIST AI RMF define accuracy?"}
+{"k": "efd8651dca43b811fcb2b66cde76f320f0bd5cef278a8252ab30c4195af0395e", "text": "What does suggested action GV-1.6-003 recommend including in GAI system inventory entries?"}
+{"k": "f79e8dbd139f56e45aec5dea42c061888bc1b49e2965b6c7b32cffe3c3f80de5", "text": "What is an indirect prompt injection attack according to the Generative AI Profile?"}
+{"k": "f92142122f4cb2e35cdf6fe209d823f3c4be7b47c4791880fc13c80beba7bd9c", "text": "How does the AI RMF define risk tolerance?"}
+{"k": "fa6cdd19f34ea1e9dd38e26f09788b30bab642622f22aa777284b8b2d6a56559", "text": "Who won the 2022 FIFA World Cup?"}
+{"k": "fff517522939a7c87b10978f22aced5bd1415f3d8c14bb99fb7d077b334d67ab", "text": "What does CSF 2.0 subcategory ID.AM-08 state?"}
