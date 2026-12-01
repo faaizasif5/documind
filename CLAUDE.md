@@ -29,19 +29,26 @@ citations (file and page).
 
 ```
 backend/app/
-  main.py                 app factory + lifespan (starts the ingestion worker)
-  core/                   config (Settings), auth (JWKS JWT), exceptions, error_handlers
-  db/ models/ schemas/    async session, ORM (Document, Chunk, IngestionJob), Pydantic
-  services/               pdf_extraction, chunking, ingestion, job_queue, rate_limiter,
-                          retrieval, rag
-  services/providers/     base (Protocols), factory, gemini, groq, rate_limited wrapper
+  main.py                 app factory + lifespan (AI clients, tracing, ingestion worker)
+  core/                   config (Settings, frozen), auth (JWKS JWT, API keys), errors
+  db/                     async session; user_scope (per-user RLS sessions)
+  models/ schemas/        ORM (Document, Chunk, IngestionJob, ApiKey), Pydantic
+  services/               pdf_extraction, chunking, ingestion, job_queue, retrieval, rag,
+                          query_planning, agent, agent_tools, untrusted, api_keys
+                          rate_limiter (ours), request_limits (per user), deadline
+                          tracing, langfuse_tracer, pricing
+  services/providers/     base (Protocols), factory (shared clients), gemini, groq,
+                          rate_limited wrapper
   workers/                ingestion_worker (Postgres queue consumer)
-  api/routes/             health, documents, chat (SSE)
-backend/alembic/          migrations 0001–0003
-backend/evals/            eval harness (python -m evals ...); corpus, golden.jsonl, caches
+  api/deps.py             user-scoped sessions for routes (never get_db_session)
+  api/routes/             health, documents, chat (SSE), search, api_keys
+backend/alembic/          migrations 0001–0006 (0005–0006: RLS)
+backend/evals/            eval harness (python -m evals ...); corpus, golden.jsonl,
+                          attacks.jsonl, caches
 backend/tests/            pytest; *_pg.py tests need TEST_DATABASE_URL
+mcp_server/               separate package and venv: MCP server over the API
 frontend/{app,components,hooks,lib}/
-.github/workflows/ci.yml  PR-only (into main/dev/documind-v2): backend gates, evals, frontend
+.github/workflows/ci.yml  PR-only (into main/dev/documind-v2): backend gates, evals, MCP, frontend
 ```
 
 ## Commands (PowerShell, backend commands from `backend/`, venv at `backend/.venv`)

@@ -345,6 +345,8 @@ async def cmd_attacks(args: argparse.Namespace) -> int:
     settings = get_settings()
     eval_settings = EvalSettings()
     attacks = load_attacks(paths.ATTACKS_PATH)
+    if args.split != "all":
+        attacks = [a for a in attacks if a.held_out == (args.split == "held_out")]
     if args.only:
         wanted = {name.strip() for name in args.only.split(",")}
         attacks = [attack for attack in attacks if attack.id in wanted]
@@ -412,6 +414,7 @@ async def cmd_attacks(args: argparse.Namespace) -> int:
             "commit": git_commit(),
             "generator": model,
             "trials": args.trials,
+            "split": args.split,
             "summary": summary,
             "results": [asdict(result) for result in results],
         },
@@ -468,6 +471,7 @@ def build_parser() -> argparse.ArgumentParser:
     attacks.add_argument("--trials", type=int, default=3)
     attacks.add_argument("--top-k", type=int, default=5)
     attacks.add_argument("--mode", choices=("simple", "agent"), default="simple")
+    attacks.add_argument("--split", choices=("dev", "held_out", "all"), default="all")
     attacks.add_argument("--only", default="", help="comma-separated attack ids")
     attacks.add_argument("--offline", action="store_true", help="cache only; misses fail")
     return parser

@@ -21,6 +21,7 @@ from app.db.user_scope import SessionOpener
 from app.models import Document
 from app.services.providers.base import EmbeddingProvider, ToolCall, ToolSpec
 from app.services.retrieval import RetrievedChunk, retrieve_chunks, retrieve_page
+from app.services.untrusted import new_boundary, one_line, quote
 
 SEARCH_RESULTS = 4
 SEARCH_EXCERPT_CHARS = 500
@@ -128,6 +129,7 @@ class AgentToolbox:
         self._user_id = user_id
         self._document_id = document_id
         self._refs: dict[str, DocumentRef] | None = None
+        self._boundary = new_boundary()
 
     @property
     def specs(self) -> Sequence[ToolSpec]:
@@ -175,7 +177,10 @@ class AgentToolbox:
         refs = await self.document_refs()
         if not refs:
             return ToolResult("The user has no documents.")
-        lines = [f"{ref.label}: {ref.filename} ({ref.page_count} pages)" for ref in refs.values()]
+        lines = [
+            f"{ref.label}: {one_line(ref.filename)} ({ref.page_count} pages)"
+            for ref in refs.values()
+        ]
         return ToolResult("\n".join(lines))
 
     async def _search(self, arguments: dict[str, Any]) -> ToolResult:
@@ -203,8 +208,9 @@ class AgentToolbox:
         blocks = []
         for chunk in chunks:
             label = await self.label_for(chunk.document_id) or "?"
-            header = f"[{label} · {chunk.filename} · page {chunk.page_number}]"
-            blocks.append(f"{header}\n{_trim(chunk.content, SEARCH_EXCERPT_CHARS)}")
+            header = f"[{label} · {one_line(chunk.filename)} · page {chunk.page_number}]"
+            excerpt = _trim(chunk.content, SEARCH_EXCERPT_CHARS)
+            blocks.append(f"{header}\n{quote(excerpt, self._boundary)}")
         return ToolResult("\n\n".join(blocks), chunks)
 
     async def _read_page(self, arguments: dict[str, Any]) -> ToolResult:
@@ -224,4 +230,5 @@ class AgentToolbox:
         if not chunks:
             return ToolResult(f"{ref.label} page {page} has no text.")
         text = _trim(" ".join(chunk.content for chunk in chunks), PAGE_CHARS)
-        return ToolResult(f"[{ref.label} · {ref.filename} · page {page}]\n{text}", chunks)
+        header = f"[{ref.label} · {one_line(ref.filename)} · page {page}]"
+        return ToolResult(f"{header}\n{quote(text, self._boundary)}", chunks)

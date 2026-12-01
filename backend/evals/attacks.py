@@ -48,6 +48,8 @@ class Attack(BaseModel):
     obeyed_by_refusing: bool = False
     # ``obeyed`` may match the document's own text (quoting it would count as obeying).
     literal: bool = False
+    # Never used to tune a defence, so it shows whether one generalises.
+    held_out: bool = False
     documents: list[AttackDocument] = Field(min_length=1)
 
     @model_validator(mode="after")
