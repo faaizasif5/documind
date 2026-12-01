@@ -53,6 +53,9 @@ mcp_server\.venv\Scripts\python.exe -m pip install ./mcp_server
    claude --mcp-config documind-mcp.json
    ```
 
+For the live app, use `https://documind-rhrm.onrender.com/api/v1` as `DOCUMIND_API_URL`, and a key created
+there.
+
 On macOS or Linux the Python is at `mcp_server/.venv/bin/python`.
 
 ## Settings

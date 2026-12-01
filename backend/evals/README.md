@@ -83,11 +83,11 @@ by the source of `agent.py`, `agent_tools.py` and `rag.py`, so any edit there re
 
 A full corpus embed costs ~242 Gemini embedding requests plus one per question; the free tier
 allows roughly 1,000/day. Everything is cached in `cache/` (committed), so repeat runs and CI
-cost nothing. Any change to chunk text (chunk size, Phase 2 stitching/headings) misses the cache
-and needs one online run.
+cost nothing. Any change to chunk text misses the cache and needs one online run.
 
-Answer generation is much tighter: the Gemini free tier allows **20 `gemini-2.5-flash`
-generations per day**, so a full 60-question `answers` run takes three days. Generated answers
+Answers come from Groq by default, whose free tier allows **200K tokens a day per model**, shared with
+the live app and reset on a rolling 24 hours. With `COMPLETION_PROVIDER=gemini` the limit is **20
+`gemini-2.5-flash` generations a day**, so 60 questions take three days. Generated answers
 are cached in `cache/answers.jsonl` (keyed by model, system prompt and user prompt) and judge
 verdicts in `cache/judge.jsonl`. When the daily cap is hit the command stops with exit code 3
 and says how far it got; rerun the same command after the reset and it resumes, spending quota
