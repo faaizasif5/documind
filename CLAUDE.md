@@ -22,7 +22,7 @@ citations (file and page).
   `openai/gpt-oss-20b` (120b hit its 200K tokens/day cap). The `openai` SDK is only the client for Groq's compatible API.
 - **Frontend** `frontend/`: Next.js 14 App Router, TypeScript, Tailwind v3, shadcn/ui
   (pinned `shadcn@2.3.0`), TanStack Query, Supabase SSR auth.
-- **Hosting**: Supabase (Postgres + Google SSO), Render (API), Vercel (web). The budget is **$0**,
+- **Hosting**: Supabase (Postgres + Google SSO), Render (API, built with Poetry), Vercel (web). The budget is **$0**,
   so everything stays on free tiers.
 
 ## Layout
@@ -158,4 +158,6 @@ python -m evals retrieval --offline --check-baseline   # what CI runs
 | `docs/CONTEXT.md` | Deep context: decisions, schema, env vars, all gotchas, phase history |
 | `docs/TECHNICAL_GUIDE.md` | Learning chapters (§0, §16.x) plus interview reference |
 | `docs/V2_RESULTS.md` | Eval results table (committed) |
+| `docs/ROLLOUT.md` | Production rollout plan and results |
+| `docs/DESIGN_REVIEW.md` | UI review and what the user chose or dropped |
 | `backend/evals/README.md` | Eval harness conventions and CLI |
