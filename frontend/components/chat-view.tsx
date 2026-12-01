@@ -134,7 +134,7 @@ export function ChatView() {
             </Button>
           </div>
 
-          <div className="relative min-h-0 flex-1">
+          <div className="min-h-0 flex-1">
             <ScrollArea className="h-full" viewportRef={viewportRef}>
               <div className="mx-auto max-w-4xl space-y-8 px-5 pb-6 pt-3 sm:px-8">
                 {messages.map((message) => (
@@ -142,8 +142,10 @@ export function ChatView() {
                 ))}
               </div>
             </ScrollArea>
+          </div>
 
-            {!following && (
+          {!following && (
+            <div className="flex shrink-0 justify-center py-2">
               <Button
                 variant="secondary"
                 size="sm"
@@ -151,13 +153,13 @@ export function ChatView() {
                   setFollowing(true);
                   scrollToBottom(true);
                 }}
-                className="absolute bottom-4 left-1/2 h-8 -translate-x-1/2 gap-1.5 rounded-full border text-xs shadow-md"
+                className="h-8 gap-1.5 rounded-full border text-xs"
               >
                 <ArrowDown className="size-3.5" />
                 Jump to latest
               </Button>
-            )}
-          </div>
+            </div>
+          )}
         </>
       )}
 
@@ -183,7 +185,7 @@ export function ChatView() {
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="size-8 text-muted-foreground"
+                className="size-8 shrink-0 text-muted-foreground"
                 aria-label="Upload PDF"
                 title="Upload PDF"
                 disabled={uploading}
@@ -202,7 +204,7 @@ export function ChatView() {
                 disabled={!hasReadyDocuments}
               >
                 <SelectTrigger
-                  className="h-8 w-auto max-w-[13rem] gap-1.5 rounded-full border px-3 text-xs text-muted-foreground"
+                  className="h-8 w-auto min-w-0 max-w-[13rem] gap-1.5 rounded-full border px-3 text-xs text-muted-foreground"
                   aria-label="Answer scope"
                   title={
                     hasReadyDocuments
@@ -237,7 +239,7 @@ export function ChatView() {
                 onClick={() => setResearch((on) => !on)}
                 disabled={!hasReadyDocuments}
                 title="Research mode: searches several times and reads pages before answering. Slower."
-                className={`h-8 gap-1.5 rounded-full border px-3 text-xs ${
+                className={`h-8 shrink-0 gap-1.5 rounded-full border px-3 text-xs ${
                   research
                     ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary"
                     : "text-muted-foreground"
@@ -253,7 +255,7 @@ export function ChatView() {
                 </span>
               )}
 
-              <div className="ml-auto">
+              <div className="ml-auto shrink-0">
                 {isStreaming ? (
                   <Button
                     size="icon"
