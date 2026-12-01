@@ -30,6 +30,8 @@ from evals.metrics import PageRef
 from evals.throttle import call_with_limits
 
 ANSWER_CACHE_VERSION = "2026-11-28.v1"
+# Random in the app; fixed here so prompts, and the answers cached by them, are repeatable.
+EVAL_BOUNDARY = "9f3c71d2"
 
 
 def answer_cache_key(model: str, prompt: str) -> str:
@@ -95,7 +97,7 @@ async def generate_answer(
     if not chunks:
         return GeneratedAnswer(text=NO_CONTEXT_MESSAGE, cited_pages=set(), judge_sources=[])
 
-    prompt = build_user_prompt(question, chunks, history)
+    prompt = build_user_prompt(question, chunks, history, boundary=EVAL_BOUNDARY)
     key = answer_cache_key(model, prompt)
     text = cache.get(key)
     from_cache = text is not None

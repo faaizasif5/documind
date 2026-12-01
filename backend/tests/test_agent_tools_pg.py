@@ -4,6 +4,7 @@ Skipped unless TEST_DATABASE_URL points at a disposable database (schema is recr
 """
 
 import os
+import re
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
@@ -105,6 +106,15 @@ def _call(name: str, **arguments: object) -> ToolCall:
     return ToolCall(id="c", name=name, arguments=dict(arguments), raw_arguments="{}")
 
 
+def _parts(content: str) -> tuple[str, str]:
+    """The heading, and the document text inside its boundary."""
+    header, opening, body, closing = content.split("\n")
+    match = re.fullmatch(r'<document_text id="([0-9a-f]{8})">', opening)
+    assert match is not None
+    assert closing == f'</document_text id="{match[1]}">'
+    return header, body
+
+
 async def test_list_labels_only_the_users_documents_oldest_first(
     factory: async_sessionmaker[AsyncSession],
 ) -> None:
@@ -130,7 +140,7 @@ async def test_search_never_returns_another_users_chunks(
     )
 
     assert [chunk.filename for chunk in result.chunks] == ["mine.pdf"]
-    assert result.content == "[D1 · mine.pdf · page 3]\nmy passage"
+    assert _parts(result.content) == ("[D1 · mine.pdf · page 3]", "my passage")
     assert embedder.queries == ["passage"]
 
 
@@ -156,7 +166,7 @@ async def test_read_page_returns_the_whole_page_in_order(
 
     result = await toolbox.run(_call("read_page", document="D1", page="2"))
 
-    assert result.content == "[D1 · a.pdf · page 2]\nfirst half second half"
+    assert _parts(result.content) == ("[D1 · a.pdf · page 2]", "first half second half")
     assert [chunk.chunk_index for chunk in result.chunks] == [1, 2]
 
 

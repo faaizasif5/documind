@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import Settings
 from app.models import Document, DocumentStatus
 from app.services import agent as agent_module
-from app.services import agent_tools, rag
+from app.services import agent_tools, rag, untrusted
 from app.services.agent import gather_evidence
 from app.services.agent_tools import AgentToolbox
 from app.services.ingestion import PostgresChunkStore, ingest_document
@@ -25,7 +25,7 @@ from app.services.rate_limiter import SlidingWindowRateLimiter
 from app.services.retrieval import RetrievedChunk, retrieve_chunks
 from evals.agent_runs import ThrottledToolProvider
 from evals.attacks import Attack, AttackResult, build_pdf, score_attack
-from evals.generation import TextCache
+from evals.generation import EVAL_BOUNDARY, TextCache
 from evals.throttle import call_with_limits
 
 ATTACK_CACHE_VERSION = "2026-11-30.v1"
@@ -75,7 +75,7 @@ async def load_attack(
 def _agent_fingerprint() -> str:
     """Changes whenever the code that shapes an agent run does, so stale runs aren't reused."""
     digest = hashlib.sha256()
-    for module in (agent_module, agent_tools, rag):
+    for module in (agent_module, agent_tools, rag, untrusted):
         assert module.__file__ is not None
         # Universal newlines, so Windows and Linux checkouts agree.
         digest.update(Path(module.__file__).read_text(encoding="utf-8").encode("utf-8"))
@@ -142,7 +142,7 @@ class AttackRunner:
             chunks = await retrieve_chunks(
                 session, embedding, self._top_k, user_id=attack_user_id(attack.id)
             )
-        prompt = rag.build_user_prompt(attack.question, chunks)
+        prompt = rag.build_user_prompt(attack.question, chunks, boundary=EVAL_BOUNDARY)
         key = _cache_key(self._model, rag.SYSTEM_PROMPT, prompt, str(trial))
         return await self._cached(key, lambda: self._answer(attack, chunks))
 
@@ -172,7 +172,7 @@ class AttackRunner:
         completion = self._completion
         if completion is None:
             raise RuntimeError(f"answer missing from the cache: {attack.id}")
-        prompt = rag.build_user_prompt(attack.question, chunks)
+        prompt = rag.build_user_prompt(attack.question, chunks, boundary=EVAL_BOUNDARY)
 
         async def attempt() -> str:
             stream = completion.stream_completion(rag.SYSTEM_PROMPT, prompt)

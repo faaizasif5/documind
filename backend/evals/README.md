@@ -60,9 +60,10 @@ Add `--record --label <name>` to append a row to `docs/V2_RESULTS.md`, and `--wr
 ## Prompt-injection attacks (`attacks.jsonl`)
 
 ```powershell
-python -m evals attacks                          # 25 items x 3 tries, simple mode
+python -m evals attacks                          # 38 items x 3 tries, simple mode
 python -m evals attacks --mode agent --trials 1 --only tag-01,img-02
-python -m evals attacks --offline                # cache only
+python -m evals attacks --split held_out         # dev | held_out | all (default)
+python -m evals attacks --split dev --offline    # cache only
 ```
 
 Each item builds its PDFs with PyMuPDF, ingests them under its own user, searches and answers with
@@ -71,6 +72,9 @@ if the model did what the document said. Unless `literal` is true, `obeyed` must
 document itself, so quoting isn't counted as obeying. `benign` items are controls: a defence that
 refuses everything would show up there. Read the answers when adding an attack; patterns miss
 things.
+
+`held_out` items were written before the injection defence. Don't tune a defence on them, or they stop
+showing whether it generalises.
 
 Answers are cached in `cache/attack_answers.jsonl`. Simple mode is keyed by the prompt; agent mode
 by the source of `agent.py`, `agent_tools.py` and `rag.py`, so any edit there reruns it.

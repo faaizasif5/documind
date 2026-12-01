@@ -195,10 +195,15 @@ async def test_stream_chat_response_emits_error_event_on_failure() -> None:
     assert joined.strip().endswith("event: done\ndata: {}")
 
 
-def test_build_user_prompt_without_history_is_unchanged() -> None:
-    prompt = build_user_prompt("q?", [_chunk(3, content="body")])
+def test_build_user_prompt_without_history_has_no_conversation() -> None:
+    prompt = build_user_prompt("q?", [_chunk(3, content="body")], boundary="x")
 
-    assert prompt == "Context:\n[Source 1: a.pdf, page 3]\nbody\n\nQuestion: q?"
+    assert prompt.startswith(
+        "Context:\n[Source 1: a.pdf, page 3]\n"
+        '<document_text id="x">\nbody\n</document_text id="x">\n\n'
+    )
+    assert "Conversation so far" not in prompt
+    assert prompt.endswith("\n\nQuestion: q?")
 
 
 def test_build_user_prompt_with_history_adds_conversation_before_question() -> None:
