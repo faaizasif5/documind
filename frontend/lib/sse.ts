@@ -1,11 +1,12 @@
 import { ApiError, apiUrl } from "@/lib/api";
 import { AuthRequiredError, buildApiHeaders, redirectToLogin } from "@/lib/auth-headers";
-import type { ApiErrorBody, ChatRequest, Source } from "@/lib/types";
+import type { AgentStep, ApiErrorBody, ChatRequest, Source } from "@/lib/types";
 
 export interface ChatStreamHandlers {
   onToken: (text: string) => void;
   onSources: (sources: Source[]) => void;
   onError: (message: string) => void;
+  onStep: (step: AgentStep) => void;
 }
 
 interface ParsedEvent {
@@ -38,6 +39,10 @@ function dispatch(parsed: ParsedEvent, handlers: ChatStreamHandlers): void {
     }
     case "sources": {
       handlers.onSources(JSON.parse(parsed.data) as Source[]);
+      break;
+    }
+    case "step": {
+      handlers.onStep(JSON.parse(parsed.data) as AgentStep);
       break;
     }
     case "error": {

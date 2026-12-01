@@ -13,11 +13,27 @@ import {
 
 import { ApiError } from "@/lib/api";
 import { streamChat } from "@/lib/sse";
-import type { Source } from "@/lib/types";
+import type { AgentStep, ChatMode, ChatTurn, Source } from "@/lib/types";
 
 export interface ChatPrompt {
   question: string;
   documentId: string | null;
+  history?: ChatTurn[];
+  mode?: ChatMode;
+}
+
+// Must not exceed ChatRequest.history max_length (6) on the backend, or chat returns 422.
+const HISTORY_TURNS = 6;
+const HISTORY_TURN_CHARS = 1500;
+
+function recentHistory(messages: ChatMessage[]): ChatTurn[] {
+  return messages
+    .filter((message) => !message.streaming && !message.error && message.content.trim())
+    .slice(-HISTORY_TURNS)
+    .map((message) => ({
+      role: message.role,
+      content: message.content.slice(0, HISTORY_TURN_CHARS),
+    }));
 }
 
 export interface ChatMessage {
@@ -25,6 +41,10 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   sources: Source[];
+  /** True once the answer's final source list has arrived. */
+  sourcesReceived: boolean;
+  /** Research-mode tool calls, in order; empty for simple answers. */
+  steps: AgentStep[];
   error: string | null;
   streaming: boolean;
   createdAt: number;
@@ -73,6 +93,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           {
             question: prompt.question,
             document_id: prompt.documentId,
+            history: prompt.history ?? [],
+            mode: prompt.mode ?? "simple",
           },
           {
             onToken: (text) =>
@@ -81,7 +103,16 @@ export function ChatProvider({ children }: { children: ReactNode }) {
                 content: message.content + text,
               })),
             onSources: (sources) =>
-              patchMessage(assistantId, (message) => ({ ...message, sources })),
+              patchMessage(assistantId, (message) => ({
+                ...message,
+                sources,
+                sourcesReceived: true,
+              })),
+            onStep: (step) =>
+              patchMessage(assistantId, (message) => ({
+                ...message,
+                steps: [...message.steps, step],
+              })),
             onError: (errorMessage) =>
               patchMessage(assistantId, (message) => ({
                 ...message,
@@ -120,6 +151,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       const prompt: ChatPrompt = {
         question: trimmed,
         documentId: options.documentId ?? null,
+        history: recentHistory(messages),
+        mode: options.mode ?? "simple",
       };
       const assistantId = createId();
       const now = Date.now();
@@ -131,6 +164,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           role: "user",
           content: trimmed,
           sources: [],
+          sourcesReceived: false,
+          steps: [],
           error: null,
           streaming: false,
           createdAt: now,
@@ -140,6 +175,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           role: "assistant",
           content: "",
           sources: [],
+          sourcesReceived: false,
+          steps: [],
           error: null,
           streaming: true,
           createdAt: now,
@@ -149,7 +186,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
       await runStream(assistantId, prompt);
     },
-    [isStreaming, runStream],
+    [isStreaming, messages, runStream],
   );
 
   const regenerate = useCallback(
@@ -166,6 +203,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         ...message,
         content: "",
         sources: [],
+        sourcesReceived: false,
+        steps: [],
         error: null,
         streaming: true,
         createdAt: Date.now(),

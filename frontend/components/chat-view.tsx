@@ -8,6 +8,7 @@ import {
   Send,
   SlidersHorizontal,
   Square,
+  Telescope,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -42,6 +43,7 @@ export function ChatView() {
   } = useUpload();
   const [question, setQuestion] = useState("");
   const [scope, setScope] = useState<string>(ALL_DOCUMENTS);
+  const [research, setResearch] = useState(false);
   const [following, setFollowing] = useState(true);
   const viewportRef = useRef<HTMLDivElement>(null);
 
@@ -95,7 +97,10 @@ export function ChatView() {
       return;
     }
     setFollowing(true);
-    void send(text, { documentId: scope === ALL_DOCUMENTS ? null : scope });
+    void send(text, {
+      documentId: scope === ALL_DOCUMENTS ? null : scope,
+      mode: research ? "agent" : "simple",
+    });
   };
 
   const submit = () => {
@@ -224,6 +229,24 @@ export function ChatView() {
                 </SelectContent>
               </Select>
 
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-pressed={research}
+                onClick={() => setResearch((on) => !on)}
+                disabled={!hasReadyDocuments}
+                title="Research mode: searches several times and reads pages before answering. Slower."
+                className={`h-8 gap-1.5 rounded-full border px-3 text-xs ${
+                  research
+                    ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary"
+                    : "text-muted-foreground"
+                }`}
+              >
+                <Telescope className="size-3.5" />
+                Research
+              </Button>
+
               {uploading && (
                 <span className="hidden text-xs text-muted-foreground sm:inline">
                   {progress >= 100 ? "Processing…" : `Uploading ${progress}%`}
@@ -261,7 +284,7 @@ export function ChatView() {
             <span className="hidden sm:inline">
               Enter to send · Shift+Enter for a new line ·{" "}
             </span>
-            Each question is answered independently and can contain mistakes.
+            Answers can contain mistakes.
           </p>
         </div>
       </div>

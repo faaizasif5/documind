@@ -4,13 +4,8 @@ import { Children, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-/**
- * Matches a whole bracketed citation, including the grouped form models emit
- * despite the prompt ("[Source 1, Source 2]"), so every number gets a badge.
- * Markdown links are separate nodes by this point, so they can't be caught here.
- */
-const CITATION_BLOCK_PATTERN = /\[\s*Sources?\b[^\]]*\]/gi;
-const NUMBER_PATTERN = /\d+/g;
+import { CITATION_BLOCK_PATTERN, citedNumbers } from "@/lib/citations";
+import { webUrl } from "@/lib/safe-links";
 
 interface MarkdownAnswerProps {
   content: string;
@@ -21,7 +16,8 @@ interface MarkdownAnswerProps {
 
 /**
  * Replaces citation markers in plain text runs with interactive references.
- * Markers split across inline markup are left as-is rather than mis-parsed.
+ * Markers split across inline markup are left as-is rather than mis-parsed, and
+ * markdown links are separate nodes by this point, so they can't be caught here.
  */
 function withCitations(
   children: ReactNode,
@@ -38,7 +34,7 @@ function withCitations(
     let match = pattern.exec(child);
 
     while (match) {
-      const numbers = (match[0].match(NUMBER_PATTERN) ?? []).map(Number);
+      const numbers = citedNumbers(match[0]);
       if (match.index > cursor) {
         parts.push(child.slice(cursor, match.index));
       }
@@ -133,15 +129,34 @@ export function MarkdownAnswer({
         {children}
       </blockquote>
     ),
-    a: ({ children, href }) => (
-      <a
-        href={href}
-        target="_blank"
-        rel="noreferrer"
-        className="font-medium text-primary underline underline-offset-2"
-      >
-        {children}
-      </a>
+    a: ({ children, href }) => {
+      const url = webUrl(href);
+      if (!url) {
+        return <span>{children}</span>;
+      }
+      return (
+        <>
+          <a
+            href={url.href}
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium text-primary underline underline-offset-2"
+          >
+            {children}
+          </a>
+          {/* The text can claim to be another site, so name the real one. */}
+          {children !== href && (
+            <span className="text-muted-foreground"> ({url.host})</span>
+          )}
+        </>
+      );
+    },
+    // Loading an image sends its URL to another server without a click, and a hostile
+    // document could have put private text in that URL.
+    img: ({ alt }) => (
+      <span className="text-muted-foreground">
+        [Image not shown{alt ? `: ${alt}` : ""}]
+      </span>
     ),
     code: ({ children }) => (
       <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[0.85em]">

@@ -1,5 +1,5 @@
 import { AuthRequiredError, buildApiHeaders, redirectToLogin } from "@/lib/auth-headers";
-import type { ApiErrorBody, DocumentResponse } from "@/lib/types";
+import type { ApiErrorBody, ApiKey, CreatedApiKey, DocumentResponse } from "@/lib/types";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000/api/v1";
@@ -161,4 +161,20 @@ export async function uploadDocument(
 
 export function deleteDocument(id: string): Promise<void> {
   return request<void>(`/documents/${id}`, { method: "DELETE" });
+}
+
+export function listApiKeys(signal?: AbortSignal): Promise<ApiKey[]> {
+  return request<ApiKey[]>("/api-keys", { signal });
+}
+
+export function createApiKey(name: string): Promise<CreatedApiKey> {
+  return request<CreatedApiKey>("/api-keys", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+}
+
+export function revokeApiKey(id: string): Promise<void> {
+  return request<void>(`/api-keys/${id}`, { method: "DELETE" });
 }

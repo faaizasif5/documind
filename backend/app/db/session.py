@@ -21,6 +21,11 @@ AsyncSessionLocal = async_sessionmaker(
 )
 
 
+def get_session_factory() -> async_sessionmaker[AsyncSession]:
+    """For work that must open its own short sessions (e.g. between slow AI calls)."""
+    return AsyncSessionLocal
+
+
 async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
     async with AsyncSessionLocal() as session:
         yield session
