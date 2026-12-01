@@ -5,6 +5,11 @@ from collections.abc import AsyncIterator, Iterator
 import pytest
 from sqlalchemy import make_url
 
+from app.services.request_limits import (
+    get_chat_limiters,
+    get_search_limiter,
+    get_upload_limiter,
+)
 from tests.pg import build_template, run_admin, unique_name, url_for
 
 # Provide required settings for the whole test session before any app import
@@ -18,6 +23,13 @@ os.environ.setdefault("INGESTION_WORKER_ENABLED", "false")
 # Overrides a developer's .env, so tests never send traces.
 os.environ["LANGFUSE_PUBLIC_KEY"] = ""
 os.environ["LANGFUSE_SECRET_KEY"] = ""
+
+
+@pytest.fixture(autouse=True)
+def _fresh_limits() -> None:
+    """Request counts are process-wide, so one test's requests would count in the next."""
+    for getter in (get_search_limiter, get_chat_limiters, get_upload_limiter):
+        getter.cache_clear()
 
 
 @pytest.fixture(scope="session")

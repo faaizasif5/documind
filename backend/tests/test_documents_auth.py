@@ -60,6 +60,9 @@ class _FakeSession:
         )
         return _FakeResult(rows)
 
+    async def scalar(self, _stmt: Any) -> int:
+        return len(self.documents)
+
     def add(self, obj: Document | IngestionJob) -> None:
         if isinstance(obj, IngestionJob):
             self.jobs.append(obj)

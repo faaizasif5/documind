@@ -30,7 +30,8 @@ citations (file and page).
 ```
 backend/app/
   main.py                 app factory + lifespan (AI clients, tracing, ingestion worker)
-  core/                   config (Settings, frozen), auth (JWKS JWT, API keys), errors
+  core/                   config (Settings, frozen), auth (JWKS JWT, API keys), errors,
+                          body_limit (request size)
   db/                     async session; user_scope (per-user RLS sessions)
   models/ schemas/        ORM (Document, Chunk, IngestionJob, ApiKey), Pydantic
   services/               pdf_extraction, chunking, ingestion, job_queue, retrieval, rag,
@@ -41,6 +42,7 @@ backend/app/
                           rate_limited wrapper
   workers/                ingestion_worker (Postgres queue consumer)
   api/deps.py             user-scoped sessions for routes (never get_db_session)
+  api/limits.py           per-user limits as 429s
   api/routes/             health, documents, chat (SSE), search, api_keys
 backend/alembic/          migrations 0001–0006 (0005–0006: RLS)
 backend/evals/            eval harness (python -m evals ...); corpus, golden.jsonl,

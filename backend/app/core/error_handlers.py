@@ -38,10 +38,15 @@ def _envelope(
     )
 
 
+def error_response(
+    status_code: int, message: str, headers: Mapping[str, str] | None = None
+) -> JSONResponse:
+    return _envelope(status_code, _STATUS_CODES.get(status_code, "error"), message, headers=headers)
+
+
 async def _http_exception_handler(_: Request, exc: StarletteHTTPException) -> JSONResponse:
-    code = _STATUS_CODES.get(exc.status_code, "error")
     message = exc.detail if isinstance(exc.detail, str) else "Request failed"
-    return _envelope(exc.status_code, code, message, headers=exc.headers)
+    return error_response(exc.status_code, message, exc.headers)
 
 
 async def _validation_exception_handler(_: Request, exc: RequestValidationError) -> JSONResponse:

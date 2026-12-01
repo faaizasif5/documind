@@ -4,9 +4,11 @@ from collections.abc import Sequence
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import ReaderSession, UserSession
+from app.api.limits import refuse_if_over
 from app.core.auth import CurrentUserDep, ReaderDep
 from app.core.config import Settings, get_settings
 from app.models import Document, DocumentStatus
@@ -15,6 +17,7 @@ from app.schemas.errors import ErrorResponse
 from app.schemas.search import PageResponse
 from app.services import pdf_extraction
 from app.services.job_queue import enqueue_ingestion
+from app.services.request_limits import get_upload_limiter
 from app.services.retrieval import join_chunks, retrieve_page
 
 router = APIRouter(prefix="/documents", tags=["documents"])
@@ -34,9 +37,11 @@ _PAGE_ERRORS: dict[int | str, dict[str, type[ErrorResponse]]] = {
 _UPLOAD_ERRORS: dict[int | str, dict[str, type[ErrorResponse]]] = {
     400: {"model": ErrorResponse},
     401: {"model": ErrorResponse},
+    409: {"model": ErrorResponse},
     413: {"model": ErrorResponse},
     415: {"model": ErrorResponse},
     422: {"model": ErrorResponse},
+    429: {"model": ErrorResponse},
 }
 
 
@@ -49,6 +54,22 @@ def _owned_or_404(document: Document | None, user_id: uuid.UUID) -> Document:
     if document is None or document.user_id != user_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
     return document
+
+
+async def _require_room(session: AsyncSession, user_id: uuid.UUID, limit: int) -> None:
+    """Refuse a user who already has ``limit`` documents."""
+    # Held until commit, so simultaneous uploads can't all see room for one more.
+    await session.execute(
+        select(func.pg_advisory_xact_lock(func.hashtextextended(str(user_id), 0)))
+    )
+    count = await session.scalar(
+        select(func.count()).select_from(Document).where(Document.user_id == user_id)
+    )
+    if count is not None and count >= limit:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"You can keep up to {limit} documents. Delete one to upload another.",
+        )
 
 
 @router.post(
@@ -69,7 +90,13 @@ async def upload_document(
             detail="Only PDF files are supported",
         )
 
-    pdf_bytes = await file.read()
+    refuse_if_over(
+        user.id,
+        "You've uploaded too many files.",
+        get_upload_limiter(settings.uploads_per_hour_per_user),
+    )
+
+    pdf_bytes = await file.read(settings.upload_max_bytes + 1)
     if len(pdf_bytes) == 0:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded file is empty"
@@ -88,6 +115,7 @@ async def upload_document(
             detail="Could not read the PDF file",
         ) from exc
 
+    await _require_room(session, user.id, settings.max_documents_per_user)
     document = Document(
         id=uuid.uuid4(),
         user_id=user.id,
