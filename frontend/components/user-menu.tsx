@@ -46,14 +46,14 @@ export function UserMenu() {
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger className="flex items-center gap-2 rounded-full border py-1 pl-1 pr-2 text-sm transition-colors hover:bg-accent/50">
+        <DropdownMenuTrigger className="flex items-center gap-2 rounded-full border p-1 text-sm sm:pr-2 transition-colors hover:bg-accent/50">
           <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold uppercase text-primary-foreground">
             {label.slice(0, 1)}
           </span>
           <span className="hidden max-w-[9rem] truncate font-medium sm:block">
             {label}
           </span>
-          <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+          <ChevronDown className="hidden size-3.5 shrink-0 sm:block text-muted-foreground" />
         </DropdownMenuTrigger>
 
         <DropdownMenuContent align="end" className="w-60">

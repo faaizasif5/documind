@@ -12,7 +12,7 @@ export function UploadDropzone() {
 
   return (
     <div
-      {...getRootProps()}
+      {...getRootProps({ role: "button", "aria-label": "Upload a PDF" })}
       className={cn(
         "flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-6 py-10 text-center transition-colors",
         isDragActive ? "border-primary bg-accent" : "border-border hover:bg-accent/50",
