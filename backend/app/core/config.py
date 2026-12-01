@@ -79,6 +79,12 @@ class Settings(BaseSettings):
     chunk_size: int = 512
     chunk_overlap: int = 50
     upload_max_bytes: int = 10 * 1024 * 1024
+    # Per-user limits. Request counts are in memory, so they reset when the process restarts.
+    uploads_per_hour_per_user: int = Field(default=10, ge=1)
+    max_documents_per_user: int = Field(default=20, ge=1)
+    chat_rpm_per_user: int = Field(default=6, ge=1)
+    # Groq's free tier covers about 50 simple questions a day for all users together.
+    chat_daily_per_user: int = Field(default=25, ge=1)
 
     # Proactive embedding throttle (sliding 60 s window, shared by ingestion and chat).
     # Gemini free tier counts each embedded text as one request: 100/min observed.

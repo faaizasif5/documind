@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.deps import ReaderSessions
+from app.api.limits import refuse_if_over
 from app.core.auth import ReaderDep
 from app.core.config import Settings, get_settings
 from app.core.exceptions import ProviderError
@@ -41,13 +42,7 @@ async def search(
 
     # Every search spends one of the project's ~1,000 free daily embeddings, and API keys make
     # searching easy to script.
-    retry_after = get_search_limiter(settings.search_rpm_per_user).check(user.id)
-    if retry_after is not None:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many searches. Please try again shortly.",
-            headers={"Retry-After": str(retry_after)},
-        )
+    refuse_if_over(user.id, "Too many searches.", get_search_limiter(settings.search_rpm_per_user))
 
     try:
         async with asyncio.timeout(settings.ai_call_timeout_seconds):

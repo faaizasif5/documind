@@ -139,6 +139,7 @@ export function Message({ message }: { message: ChatMessage }) {
     : { content: message.content, removed: 0 };
 
   const showActions = !message.streaming && message.content.length > 0;
+  const canRetry = !message.streaming && !message.content && message.error !== null;
 
   const focusSource = (sourceNumber: number) => {
     setHighlighted(sourceNumber);
@@ -182,6 +183,18 @@ export function Message({ message }: { message: ChatMessage }) {
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
           {message.error}
         </p>
+      )}
+
+      {canRetry && (
+        <button
+          type="button"
+          className={`${actionClass} mt-2`}
+          disabled={isStreaming || !message.prompt}
+          onClick={() => void regenerate(message.id)}
+        >
+          <RotateCcw className="size-3.5" />
+          Try again
+        </button>
       )}
 
       {removed > 0 && (

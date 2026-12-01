@@ -12,6 +12,8 @@ from collections.abc import Callable
 from functools import lru_cache
 
 _WINDOW_SECONDS = 60.0
+_HOUR_SECONDS = 3_600.0
+_DAY_SECONDS = 86_400.0
 
 
 class UserRateLimiter:
@@ -47,7 +49,20 @@ class UserRateLimiter:
             del self._requests[user]
 
 
+# The getters are process-wide, so every request shares the same counts.
+
+
 @lru_cache
-def get_search_limiter(max_requests: int) -> UserRateLimiter:
-    """Process-wide, so every request shares the same counts."""
-    return UserRateLimiter(max_requests)
+def get_search_limiter(per_minute: int) -> UserRateLimiter:
+    return UserRateLimiter(per_minute)
+
+
+@lru_cache
+def get_chat_limiters(per_minute: int, per_day: int) -> tuple[UserRateLimiter, UserRateLimiter]:
+    """Shortest window first: a refusal there must not use up the daily count."""
+    return UserRateLimiter(per_minute), UserRateLimiter(per_day, window_seconds=_DAY_SECONDS)
+
+
+@lru_cache
+def get_upload_limiter(per_hour: int) -> UserRateLimiter:
+    return UserRateLimiter(per_hour, window_seconds=_HOUR_SECONDS)

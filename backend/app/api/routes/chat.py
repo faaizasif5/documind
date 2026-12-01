@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 
 from app.api.deps import UserSessions
+from app.api.limits import refuse_if_over
 from app.core.auth import CurrentUserDep
 from app.core.config import Settings, get_settings
 from app.core.exceptions import ProviderError
@@ -31,6 +32,7 @@ from app.services.providers.factory import (
 )
 from app.services.query_planning import plan_queries, retrieval_queries
 from app.services.rag import sse_event, stream_chat_response
+from app.services.request_limits import get_chat_limiters
 from app.services.retrieval import RetrievedChunk, merge_round_robin, retrieve_chunks
 from app.services.tracing import (
     Trace,
@@ -63,6 +65,7 @@ _SSE_HEADERS = {
 _CHAT_ERRORS: dict[int | str, dict[str, type[ErrorResponse]]] = {
     401: {"model": ErrorResponse},
     404: {"model": ErrorResponse},
+    429: {"model": ErrorResponse},
     502: {"model": ErrorResponse},
 }
 
@@ -91,6 +94,11 @@ async def chat(
     user: CurrentUserDep,
     tracer: TracerDep,
 ) -> StreamingResponse:
+    refuse_if_over(
+        user.id,
+        "You've reached the question limit.",
+        *get_chat_limiters(settings.chat_rpm_per_user, settings.chat_daily_per_user),
+    )
     started = time.monotonic()
     trace = tracer.start_trace("chat", user.id)
     trace.update(
