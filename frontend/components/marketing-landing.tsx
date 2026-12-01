@@ -112,7 +112,7 @@ export function MarketingLanding() {
                 <p className="mt-4 text-xs text-muted-foreground">
                   Free to try · Google sign-in · No credit card
                 </p>
-                <p className="mx-auto mt-2 max-w-lg text-xs leading-5 text-muted-foreground/90">
+                <p className="mx-auto mt-2 max-w-lg text-xs leading-5 text-muted-foreground">
                   {PRIVACY_TAGLINE}
                 </p>
               </Reveal>
