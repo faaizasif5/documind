@@ -14,9 +14,9 @@ import type { DocumentResponse, DocumentStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const STATUS_CLASS: Record<DocumentStatus, string> = {
-  ready: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-  processing: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
-  failed: "bg-red-500/10 text-red-600 dark:text-red-400",
+  ready: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  processing: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
+  failed: "bg-red-500/10 text-red-700 dark:text-red-400",
 };
 
 function formatSize(bytes: number): string {
