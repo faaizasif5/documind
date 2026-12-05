@@ -165,7 +165,7 @@ export function ChatView() {
 
       <div className="shrink-0 px-5 pb-4 sm:px-8">
         <div className="mx-auto max-w-4xl">
-          <div className="rounded-2xl border bg-card p-2 shadow-sm focus-within:ring-1 focus-within:ring-ring">
+          <div className="rounded-2xl border bg-card p-2 shadow-sm has-[textarea:focus]:ring-1 has-[textarea:focus]:ring-ring">
             <Textarea
               aria-label="Your question"
               value={question}

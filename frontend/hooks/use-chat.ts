@@ -13,6 +13,7 @@ import {
 
 import { ApiError } from "@/lib/api";
 import { streamChat } from "@/lib/sse";
+import { TextPacer } from "@/lib/text-pacer";
 import type { AgentStep, ChatMode, ChatTurn, Source } from "@/lib/types";
 
 export interface ChatPrompt {
@@ -72,6 +73,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const pacerRef = useRef<TextPacer | null>(null);
 
   const patchMessage = useCallback(
     (id: string, patch: (message: ChatMessage) => ChatMessage) => {
@@ -86,6 +88,13 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     async (assistantId: string, prompt: ChatPrompt) => {
       const controller = new AbortController();
       abortRef.current = controller;
+      const pacer = new TextPacer((text) =>
+        patchMessage(assistantId, (message) => ({
+          ...message,
+          content: message.content + text,
+        })),
+      );
+      pacerRef.current = pacer;
       setIsStreaming(true);
 
       try {
@@ -97,11 +106,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             mode: prompt.mode ?? "simple",
           },
           {
-            onToken: (text) =>
-              patchMessage(assistantId, (message) => ({
-                ...message,
-                content: message.content + text,
-              })),
+            onToken: (text) => pacer.push(text),
             onSources: (sources) =>
               patchMessage(assistantId, (message) => ({
                 ...message,
@@ -121,8 +126,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           },
           controller.signal,
         );
+        await pacer.finish();
         patchMessage(assistantId, (message) => ({ ...message, streaming: false }));
       } catch (error) {
+        pacer.flush();
         const text = controller.signal.aborted
           ? "Stopped."
           : error instanceof ApiError
@@ -136,6 +143,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       } finally {
         setIsStreaming(false);
         abortRef.current = null;
+        if (pacerRef.current === pacer) {
+          pacerRef.current = null;
+        }
       }
     },
     [patchMessage],
@@ -217,10 +227,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   const stop = useCallback(() => {
     abortRef.current?.abort();
+    pacerRef.current?.flush();
   }, []);
 
   const clear = useCallback(() => {
     abortRef.current?.abort();
+    pacerRef.current?.cancel();
     setMessages([]);
   }, []);
 
